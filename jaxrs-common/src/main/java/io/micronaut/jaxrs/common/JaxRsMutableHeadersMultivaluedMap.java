@@ -29,7 +29,6 @@ import java.util.List;
  * @since 4.6.0
  */
 @Internal
-@Singleton
 public final class JaxRsMutableHeadersMultivaluedMap extends JaxRsHeadersMultivaluedMap implements MultivaluedMap<String, String> {
 
     private final MutableHeaders mutableHeaders;
