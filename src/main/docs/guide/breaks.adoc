@@ -1,3 +1,7 @@
+=== Micronaut JAX-RS 5.2
+
+An exception that no `ExceptionMapper` handles now gives a `500 Internal Server Error` response, as the Jakarta REST specification requires, instead of `400 Bad Request`. With Micronaut Core 5.3 this includes an exception thrown while the response entity is written, such as an `IOException` from a `StreamingOutput`.
+
 === Micronaut JAX-RS 4
 
 Micronaut JAX-RS 4 migrates to https://jakarta.ee/specifications/restful-ws/3.0//[Jakarta RESTful Web Services 3.0].
