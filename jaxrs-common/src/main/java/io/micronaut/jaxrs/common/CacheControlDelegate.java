@@ -16,11 +16,13 @@
 package io.micronaut.jaxrs.common;
 
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.util.ArgumentUtils;
+import io.micronaut.http.util.HeaderElement;
+import org.jspecify.annotations.Nullable;
 import jakarta.ws.rs.core.CacheControl;
 import jakarta.ws.rs.ext.RuntimeDelegate;
 
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Forked from RESTEasy.
@@ -51,36 +53,20 @@ class CacheControlDelegate implements RuntimeDelegate.HeaderDelegate<CacheContro
         CacheControl result = new CacheControl();
         result.setNoTransform(false);
 
-        String[] directives = value.split(",");
-        for (String directive : directives) {
-            directive = directive.trim();
+        for (String directive : directives(value)) {
+            int eq = directive.indexOf('=');
+            String name = (eq < 0 ? directive : directive.substring(0, eq)).trim();
+            String val = eq < 0 ? null : HeaderElement.unquote(directive.substring(eq + 1).trim());
 
-            String[] nv = directive.split("=");
-            String name = nv[0].trim();
-            String val = null;
-            if (nv.length > 1) {
-                val = nv[1].trim();
-                if (val.startsWith("\"")) {
-                    val = val.substring(1);
-                }
-                if (val.endsWith("\"")) {
-                    val = val.substring(0, val.length() - 1);
-                }
-            }
-
-            String lowercase = name.toLowerCase();
+            String lowercase = name.toLowerCase(Locale.ROOT);
             switch (lowercase) {
                 case NO_CACHE -> {
                     result.setNoCache(true);
-                    if (val != null && !val.isEmpty()) {
-                        result.getNoCacheFields().add(val);
-                    }
+                    addFields(val, result.getNoCacheFields());
                 }
                 case PRIVATE -> {
                     result.setPrivate(true);
-                    if (val != null && !val.isEmpty()) {
-                        result.getPrivateFields().add(val);
-                    }
+                    addFields(val, result.getPrivateFields());
                 }
                 case "no-store" -> result.setNoStore(true);
                 case "max-age" -> {
@@ -109,19 +95,38 @@ class CacheControlDelegate implements RuntimeDelegate.HeaderDelegate<CacheContro
         return result;
     }
 
+    /**
+     * Splits the directives at the commas outside of quoted strings: the field names of a quoted
+     * {@code private} or {@code no-cache} value are separated by commas as well (RFC 9111 5.2.2.7).
+     */
+    private static List<String> directives(String value) {
+        return HeaderElement.splitList(value);
+    }
+
+    private static void addFields(@Nullable String value, List<String> fields) {
+        if (value != null) {
+            for (String field : value.split(",")) {
+                String trimmed = field.trim();
+                if (!trimmed.isEmpty()) {
+                    fields.add(trimmed);
+                }
+            }
+        }
+    }
+
     @Override
     @SuppressWarnings("java:S3776")
     public String toString(CacheControl value) {
-        ArgumentUtils.requireNonNull("value", value);
+        // IllegalArgumentException (JAX-RS, HeaderDelegate#toString)
+        JaxRsUtils.requireNonNull("value", value);
         var buffer = new StringBuilder();
         if (value.isNoCache()) {
             List<String> fields = value.getNoCacheFields();
             if (fields.isEmpty()) {
                 addDirective(NO_CACHE, buffer);
             } else {
-                for (String field : value.getNoCacheFields()) {
-                    addDirective(NO_CACHE, buffer).append("=\"").append(field).append("\"");
-                }
+                // one directive with the list of fields (RFC 9111 5.2.2.4, 5.2.2.7), a repeated one is ambiguous
+                addDirective(NO_CACHE, buffer).append("=\"").append(String.join(", ", fields)).append('"');
             }
         }
         if (value.isMustRevalidate()) {
@@ -147,16 +152,21 @@ class CacheControlDelegate implements RuntimeDelegate.HeaderDelegate<CacheContro
             if (fields.isEmpty()) {
                 addDirective(PRIVATE, buffer);
             } else {
-                for (String field : value.getPrivateFields()) {
-                    addDirective(PRIVATE, buffer).append("=\"").append(field).append("\"");
-                }
+                // one directive with the list of fields (RFC 9111 5.2.2.4, 5.2.2.7), a repeated one is ambiguous
+                addDirective(PRIVATE, buffer).append("=\"").append(String.join(", ", fields)).append('"');
             }
         }
         for (String key : value.getCacheExtension().keySet()) {
             String val = value.getCacheExtension().get(key);
             addDirective(key, buffer);
             if (val != null && !val.isEmpty()) {
-                buffer.append("=\"").append(val).append("\"");
+                buffer.append('=');
+                // the token form when it is allowed (RFC 9111 5.2)
+                if (MediaTypeHeaderDelegate.requiresQuoting(val)) {
+                    JaxRsHeaderUtil.appendQuoted(buffer, val);
+                } else {
+                    buffer.append(val);
+                }
             }
         }
         return buffer.toString();

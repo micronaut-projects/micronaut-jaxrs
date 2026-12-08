@@ -22,10 +22,14 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.ext.ReaderInterceptor;
 import jakarta.ws.rs.ext.ReaderInterceptorContext;
+import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
 
 /**
  * The implementation of {@link ReaderInterceptorContext}.
@@ -40,14 +44,17 @@ public final class JaxRsReaderInterceptorContext extends AbstractJaxRsIntercepto
     private final IOProceedSupplier<Object> interceptedSupplier;
     private final MultivaluedMap<String, String> headers;
     private InputStream inputStream;
+    // the streams the interceptors set, the runtime closes them
+    private @Nullable List<InputStream> replacedStreams;
 
     public JaxRsReaderInterceptorContext(Iterator<ReaderInterceptor> interceptors,
                                          IOProceedSupplier<Object> interceptedSupplier,
                                          Argument<?> argument,
-                                         MediaType mediaType,
+                                         @Nullable MediaType mediaType,
                                          MultivaluedMap<String, String> headers,
-                                         InputStream inputStream) {
-        super(argument, mediaType);
+                                         InputStream inputStream,
+                                         Map<String, Object> properties) {
+        super(argument, mediaType, properties);
         this.interceptors = interceptors;
         this.interceptedSupplier = interceptedSupplier;
         this.headers = headers;
@@ -55,7 +62,7 @@ public final class JaxRsReaderInterceptorContext extends AbstractJaxRsIntercepto
     }
 
     @Override
-    public Object proceed() throws IOException, WebApplicationException {
+    public @Nullable Object proceed() throws IOException, WebApplicationException {
         if (interceptors.hasNext()) {
             return interceptors.next().aroundReadFrom(this);
         }
@@ -69,7 +76,53 @@ public final class JaxRsReaderInterceptorContext extends AbstractJaxRsIntercepto
 
     @Override
     public void setInputStream(InputStream is) {
+        if (is != inputStream) {
+            if (replacedStreams == null) {
+                replacedStreams = new ArrayList<>(1);
+            }
+            replacedStreams.add(is);
+        }
         this.inputStream = is;
+    }
+
+    /**
+     * Close the streams the interceptors set, once the entity was read of them.
+     *
+     * @param entity The entity read, or null if the read failed: a stream entity, e.g. an
+     *               {@link InputStream} or a {@link java.io.Reader}, still reads of them, so they
+     *               stay open, see {@link #replacedStreamsCloser()}
+     */
+    void closeReplacedStreams(@Nullable Object entity) {
+        if (replacedStreams == null || entity instanceof AutoCloseable) {
+            return;
+        }
+        closeAll(replacedStreams);
+        replacedStreams = null;
+    }
+
+    /**
+     * Closes the streams the interceptors set later, e.g. when the request a stream entity was
+     * read of completes.
+     *
+     * @return Closes the streams, null if none were set
+     */
+    @Nullable Runnable replacedStreamsCloser() {
+        List<InputStream> streams = replacedStreams;
+        if (streams == null) {
+            return null;
+        }
+        replacedStreams = null;
+        return () -> closeAll(streams);
+    }
+
+    private static void closeAll(List<InputStream> streams) {
+        for (InputStream stream : streams) {
+            try {
+                stream.close();
+            } catch (IOException e) {
+                // the entity is read: nothing reads the stream anymore
+            }
+        }
     }
 
     @Override
@@ -85,6 +138,7 @@ public final class JaxRsReaderInterceptorContext extends AbstractJaxRsIntercepto
     @FunctionalInterface
     public interface IOProceedSupplier<T> {
 
+        @Nullable
         T get(JaxRsReaderInterceptorContext context) throws IOException;
 
     }

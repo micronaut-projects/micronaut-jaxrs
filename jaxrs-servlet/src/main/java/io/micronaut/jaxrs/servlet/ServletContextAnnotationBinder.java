@@ -16,28 +16,23 @@
 package io.micronaut.jaxrs.servlet;
 
 import io.micronaut.context.BeanContext;
-import io.micronaut.context.annotation.Replaces;
 import io.micronaut.core.convert.ArgumentConversionContext;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.bind.binders.TypedRequestArgumentBinder;
 import io.micronaut.jaxrs.runtime.ext.bind.ContextAnnotationBinder;
-import io.micronaut.servlet.http.ServletHttpRequest;
-import jakarta.inject.Singleton;
-import jakarta.servlet.ServletContext;
-import jakarta.servlet.http.HttpServletRequest;
 
 import java.util.Collection;
-import java.util.Optional;
 
 /**
- * Extends and replaces the context annotation binder to support servlet types.
+ * Extended the context annotation binder to support servlet types.
  *
  * @param <T> The generic type.
  * @author graemerocher
  * @since 4.6.0
+ * @deprecated A {@code ServletContext} is bound by the JAX-RS runtime routes: this binder is no
+ * longer a bean, and is kept only for binary compatibility.
  */
-@Singleton
-@Replaces(ContextAnnotationBinder.class)
+@Deprecated(since = "5.2.0", forRemoval = true)
 public class ServletContextAnnotationBinder<T> extends ContextAnnotationBinder<T> {
 
     /**
@@ -53,16 +48,7 @@ public class ServletContextAnnotationBinder<T> extends ContextAnnotationBinder<T
 
     @Override
     public BindingResult<T> bind(ArgumentConversionContext<T> context, HttpRequest<?> source) {
-        Class<T> type = context.getArgument().getType();
-        if (source instanceof ServletHttpRequest<?, ?> servletHttpRequest) {
-            Object nativeRequest = servletHttpRequest.getNativeRequest();
-            if (nativeRequest instanceof HttpServletRequest httpServletRequest) {
-                if (ServletContext.class.equals(type)) {
-                    ServletContext servletContext = httpServletRequest.getServletContext();
-                    return () -> (Optional<T>) Optional.ofNullable(servletContext);
-                }
-            }
-        }
+        // a ServletContext is bound by the runtime routes
         return super.bind(context, source);
     }
 }

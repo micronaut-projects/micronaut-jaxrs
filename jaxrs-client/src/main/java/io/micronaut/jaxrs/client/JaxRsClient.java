@@ -19,13 +19,22 @@ import io.micronaut.core.annotation.Internal;
 import io.micronaut.http.client.HttpClient;
 import io.micronaut.http.client.netty.DefaultHttpClient;
 import jakarta.ws.rs.client.Client;
+import org.jspecify.annotations.Nullable;
 import jakarta.ws.rs.client.Invocation;
 import jakarta.ws.rs.core.Link;
 import jakarta.ws.rs.core.UriBuilder;
+import jakarta.ws.rs.sse.SseEventSource;
 
 import javax.net.ssl.HostnameVerifier;
 import javax.net.ssl.SSLContext;
 import java.net.URI;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ForkJoinPool;
 
 /**
  * The implementation of {@link Client}.
@@ -34,17 +43,66 @@ import java.net.URI;
  * @since 4.6
  */
 @Internal
-final class JaxRsClient implements Client, JaxRsConfigurable<Client> {
+public final class JaxRsClient implements Client, JaxRsConfigurable<Client> {
 
     private final DefaultHttpClient httpClient;
     private final JaxRsConfiguration config;
+    private final @Nullable ExecutorService executorService;
+    private final @Nullable ScheduledExecutorService scheduledExecutorService;
+    private final SSLContext sslContext;
+    private final @Nullable HostnameVerifier hostnameVerifier;
+    // the event sources opened from the targets of this client, closed with it
+    private final Set<SseEventSource> eventSources = ConcurrentHashMap.newKeySet();
+    private volatile boolean closed;
+    // set by the first close only: closing again has no effect, also concurrently
+    private final AtomicBoolean closing = new AtomicBoolean();
 
-    JaxRsClient(DefaultHttpClient httpClient, JaxRsConfiguration config) {
+    /**
+     * @param httpClient       The HTTP client
+     * @param config           The configuration
+     * @param executorService  The executor service of the builder
+     * @param scheduledExecutorService The scheduled executor service of the builder
+     * @param sslContext       The SSL context the client connects with
+     * @param hostnameVerifier The host name verifier of the builder
+     */
+    JaxRsClient(DefaultHttpClient httpClient,
+                JaxRsConfiguration config,
+                @Nullable ExecutorService executorService,
+                @Nullable ScheduledExecutorService scheduledExecutorService,
+                SSLContext sslContext,
+                @Nullable HostnameVerifier hostnameVerifier) {
         this.httpClient = httpClient;
         this.config = config;
+        this.executorService = executorService;
+        this.scheduledExecutorService = scheduledExecutorService;
+        this.sslContext = sslContext;
+        this.hostnameVerifier = hostnameVerifier;
+    }
+
+    /**
+     * @return The executor service of the asynchronous and reactive invocations, the one of the
+     * client builder, else a default one
+     */
+    ExecutorService getExecutorService() {
+        return executorService != null ? executorService : ForkJoinPool.commonPool();
+    }
+
+    /**
+     * @return The scheduled executor service of the builder, which schedules e.g. the reconnects of
+     * an event source, {@code null} for the default one
+     */
+    @Nullable ScheduledExecutorService getScheduledExecutorService() {
+        return scheduledExecutorService;
     }
 
     public HttpClient getHttpClient() {
+        return httpClient;
+    }
+
+    /**
+     * @return The HTTP client, e.g. to receive a body as it arrives
+     */
+    DefaultHttpClient httpClient() {
         return httpClient;
     }
 
@@ -55,36 +113,98 @@ final class JaxRsClient implements Client, JaxRsConfigurable<Client> {
 
     @Override
     public void close() {
-        httpClient.close();
+        // closing again has no effect
+        if (closing.compareAndSet(false, true)) {
+            // the event sources first, while the client is open: they receive their events
+            // through the HTTP client, and a reconnection running meanwhile stops once its source
+            // is closed rather than failing on the closed client
+            closeEventSources();
+            closed = true;
+            // the ones opened meanwhile, see #opened
+            closeEventSources();
+            httpClient.close();
+        }
+    }
+
+    private void closeEventSources() {
+        for (SseEventSource source : eventSources) {
+            eventSources.remove(source);
+            source.close();
+        }
+    }
+
+    /**
+     * @return Whether an event source of a target of this client is open: closing the client
+     * would close it and the connection it receives its events on
+     */
+    boolean hasOpenEventSources() {
+        return !eventSources.isEmpty();
+    }
+
+    /**
+     * Track an open event source of a target of this client: closing the client closes it.
+     *
+     * @param source The event source
+     */
+    void opened(SseEventSource source) {
+        eventSources.add(source);
+        if (closed && eventSources.remove(source)) {
+            // closed meanwhile
+            source.close();
+        }
+    }
+
+    /**
+     * @param source An event source that is closed
+     */
+    void closed(SseEventSource source) {
+        eventSources.remove(source);
+    }
+
+    /**
+     * Fail when the client is closed: its methods and the ones of its web targets cannot be used.
+     */
+    void checkOpen() {
+        if (closed) {
+            throw new IllegalStateException("The client is closed");
+        }
     }
 
     @Override
     public JaxRsConfiguration getConfiguration() {
+        checkOpen();
         return config;
     }
 
     @Override
     public JaxRsWebTarget target(String uri) {
-        return target(UriBuilder.fromUri(uri));
+        checkOpen();
+        return target(UriBuilder.fromUri(Objects.requireNonNull(uri, "uri")));
     }
 
     @Override
     public JaxRsWebTarget target(URI uri) {
-        return target(UriBuilder.fromUri(uri));
+        checkOpen();
+        return target(UriBuilder.fromUri(Objects.requireNonNull(uri, "uri")));
     }
 
     @Override
     public JaxRsWebTarget target(UriBuilder uriBuilder) {
-        return new JaxRsWebTarget(this, uriBuilder, config.copy());
+        checkOpen();
+        // a copy: a later change of the builder does not change the target (JAX-RS 5.3)
+        return new JaxRsWebTarget(this, Objects.requireNonNull(uriBuilder, "uriBuilder").clone(), config.copy());
     }
 
     @Override
     public JaxRsWebTarget target(Link link) {
-        return target(UriBuilder.fromLink(link));
+        checkOpen();
+        return target(UriBuilder.fromLink(Objects.requireNonNull(link, "link")));
     }
 
     @Override
     public Invocation.Builder invocation(Link link) {
+        checkOpen();
+        Objects.requireNonNull(link, "link");
         Invocation.Builder request = target(UriBuilder.fromLink(link)).request();
         String type = link.getType();
         if (type != null) {
@@ -95,11 +215,14 @@ final class JaxRsClient implements Client, JaxRsConfigurable<Client> {
 
     @Override
     public SSLContext getSslContext() {
-        throw new UnsupportedOperationException();
+        checkOpen();
+        return sslContext;
     }
 
     @Override
+    @SuppressWarnings("NullAway") // no host name verifier means the default verification
     public HostnameVerifier getHostnameVerifier() {
-        throw new UnsupportedOperationException();
+        checkOpen();
+        return hostnameVerifier;
     }
 }

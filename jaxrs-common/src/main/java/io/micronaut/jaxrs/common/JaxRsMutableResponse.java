@@ -16,16 +16,14 @@
 package io.micronaut.jaxrs.common;
 
 import io.micronaut.core.annotation.Internal;
-import io.micronaut.core.type.Argument;
 import io.micronaut.http.HttpResponseProvider;
+import io.micronaut.http.HttpHeaders;
 import io.micronaut.http.MutableHttpResponse;
-import jakarta.ws.rs.ProcessingException;
 import jakarta.ws.rs.core.MultivaluedMap;
+import org.jspecify.annotations.Nullable;
 
-import java.io.ByteArrayInputStream;
-import java.io.IOException;
 import java.io.InputStream;
-import java.io.UncheckedIOException;
+import java.util.Date;
 
 /**
  * Adapter for JAX-RS and final Micronaut response.
@@ -37,44 +35,42 @@ import java.io.UncheckedIOException;
 public final class JaxRsMutableResponse extends JaxRsResponse implements HttpResponseProvider {
 
     private final MutableHttpResponse<?> mutableHttpResponse;
-    private InputStream entityStream;
+    // the objects of the headers, see JaxRsResponseMetadata
+    private final JaxRsResponseMetadata.State metadata;
 
     public JaxRsMutableResponse(MutableHttpResponse<?> mutableHttpResponse) {
-        super(mutableHttpResponse);
+        this(mutableHttpResponse, new JaxRsResponseMetadata.State());
+    }
+
+    /**
+     * @param mutableHttpResponse The response
+     * @param metadata            The objects of its headers, see {@link JaxRsResponseMetadata}
+     */
+    public JaxRsMutableResponse(MutableHttpResponse<?> mutableHttpResponse, JaxRsResponseMetadata.State metadata) {
+        super(mutableHttpResponse, mutableHttpResponse, HttpMessageEntityReader.DEFAULT);
         this.mutableHttpResponse = mutableHttpResponse;
+        this.metadata = metadata;
     }
 
     public JaxRsMutableResponse(MutableHttpResponse<?> mutableHttpResponse, HttpMessageEntityReader entityReader) {
-        super(mutableHttpResponse, entityReader);
+        this(mutableHttpResponse, entityReader, new JaxRsResponseMetadata.State());
+    }
+
+    private JaxRsMutableResponse(MutableHttpResponse<?> mutableHttpResponse, HttpMessageEntityReader entityReader, JaxRsResponseMetadata.State metadata) {
+        super(mutableHttpResponse, mutableHttpResponse, entityReader);
         this.mutableHttpResponse = mutableHttpResponse;
+        this.metadata = metadata;
     }
 
     @Override
-    public boolean hasEntity() {
-        return entityStream != null || super.hasEntity();
+    public @Nullable Date getDate() {
+        // the date it was given, not only to the second of the header
+        return getHeaders().getFirst(HttpHeaders.DATE) instanceof Date date ? date : super.getDate();
     }
 
     @Override
-    public <T> T readEntity(Argument<T> entityType) {
-        if (entityStream != null) {
-            if (entityType.getType().equals(InputStream.class)) {
-                return (T) entityStream;
-            }
-            byte[] result;
-            try {
-                result = entityStream.readAllBytes();
-            } catch (IOException e) {
-                throw new UncheckedIOException(e);
-            }
-            try {
-                entityStream.close();
-            } catch (IOException ignore) {
-                // Ignore
-            }
-            mutableHttpResponse.body(result);
-            entityStream = null;
-        }
-        return super.readEntity(entityType);
+    public @Nullable Date getLastModified() {
+        return getHeaders().getFirst(HttpHeaders.LAST_MODIFIED) instanceof Date date ? date : super.getLastModified();
     }
 
     @Override
@@ -84,7 +80,7 @@ public final class JaxRsMutableResponse extends JaxRsResponse implements HttpRes
 
     @Override
     public JaxRsMutableResponse withEntityReader(HttpMessageEntityReader entityReader) {
-        return new JaxRsMutableResponse(mutableHttpResponse, entityReader);
+        return new JaxRsMutableResponse(mutableHttpResponse, entityReader, metadata);
     }
 
     @Override
@@ -94,31 +90,14 @@ public final class JaxRsMutableResponse extends JaxRsResponse implements HttpRes
 
     @Override
     public MultivaluedMap<String, Object> getHeaders() {
-        return new JaxRsMutableObjectHeadersMultivaluedMap(mutableHttpResponse.getHeaders());
+        return new JaxRsResponseMetadata(mutableHttpResponse.getHeaders(), metadata);
     }
 
     public InputStream getEntityStream() {
-        if (entityStream == null) {
-            byte[] bytes = mutableHttpResponse.getBody(byte[].class).orElse(new byte[] {});
-            entityStream = new ByteArrayInputStream(bytes);
-        }
-        return entityStream;
+        return entity().getEntityStream();
     }
 
     public void setEntityStream(InputStream entityStream) {
-        this.entityStream = entityStream;
-    }
-
-    @Override
-    public void close() {
-        if (entityStream != null) {
-            try {
-                entityStream.close();
-                entityStream = null;
-            } catch (IOException e) {
-                throw new ProcessingException(e);
-            }
-        }
-        super.close();
+        entity().setEntityStream(entityStream);
     }
 }

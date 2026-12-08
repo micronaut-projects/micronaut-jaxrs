@@ -15,6 +15,7 @@
  */
 package io.micronaut.jaxrs.client;
 
+import io.micronaut.core.annotation.AnnotationMetadata;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.type.Argument;
 import io.micronaut.http.MutableHttpRequest;
@@ -27,20 +28,26 @@ import jakarta.ws.rs.client.Client;
 import jakarta.ws.rs.client.ClientRequestContext;
 import jakarta.ws.rs.core.Configuration;
 import jakarta.ws.rs.core.Cookie;
+import jakarta.ws.rs.core.GenericEntity;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.core.Response;
+import org.jspecify.annotations.Nullable;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.OutputStream;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Type;
 import java.net.URI;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Predicate;
 
 /**
@@ -54,32 +61,59 @@ final class JaxRsClientRequestContext implements ClientRequestContext {
 
     private final Client client;
     private final Configuration configuration;
-    private final Map<String, Object> properties = new LinkedHashMap<>();
+    private final Map<String, Object> properties;
     private final MutableHttpRequest<?> mutableHttpRequest;
     private final JaxRsHttpHeaders jaxRsHttpHeaders;
+    @Nullable
     private Response response;
+    // the entity, written after the filters ran (JAX-RS 6.4)
+    private @Nullable Object entity;
     private Argument<?> bodyType;
-    private Annotation[] annotations;
+    private Annotation @Nullable [] annotations;
+    // the method a filter changed the request to
+    private @Nullable String method;
+    // the entity stream a filter replaced, which writes to the entity sink
+    private @Nullable OutputStream entityStream;
+    private @Nullable ByteArrayOutputStream entitySink;
 
+    /**
+     * @param client             The client
+     * @param configuration      The configuration
+     * @param mutableHttpRequest The request, without its entity
+     * @param entity             The entity, not written yet
+     * @param bodyType           The type of the entity
+     * @param properties         The properties of the request
+     */
     public JaxRsClientRequestContext(Client client,
                                      Configuration configuration,
                                      MutableHttpRequest<?> mutableHttpRequest,
-                                     Argument<?> bodyType) {
+                                     @Nullable Object entity,
+                                     Argument<?> bodyType,
+                                     Map<String, Object> properties) {
         this.client = client;
         this.configuration = configuration;
         this.mutableHttpRequest = mutableHttpRequest;
         this.jaxRsHttpHeaders = JaxRsMutableHttpHeaders.forRequest(mutableHttpRequest.getHeaders());
+        this.entity = entity;
         this.bodyType = bodyType;
+        this.properties = new LinkedHashMap<>(properties);
+    }
+
+    /**
+     * @return The properties of the request, which its interceptor contexts share
+     */
+    Map<String, Object> properties() {
+        return properties;
     }
 
     @Override
-    public Object getProperty(String name) {
+    public @Nullable Object getProperty(String name) {
         return properties.get(name);
     }
 
     @Override
     public Collection<String> getPropertyNames() {
-        return properties.keySet();
+        return Collections.unmodifiableSet(properties.keySet());
     }
 
     @Override
@@ -88,8 +122,13 @@ final class JaxRsClientRequestContext implements ClientRequestContext {
     }
 
     @Override
-    public void setProperty(String name, Object object) {
-        properties.put(name, object);
+    public void setProperty(String name, @Nullable Object object) {
+        // a null value removes the property (JAX-RS, ClientRequestContext#setProperty)
+        if (object == null) {
+            properties.remove(name);
+        } else {
+            properties.put(name, object);
+        }
     }
 
     @Override
@@ -109,12 +148,19 @@ final class JaxRsClientRequestContext implements ClientRequestContext {
 
     @Override
     public String getMethod() {
-        return mutableHttpRequest.getMethod().name();
+        return method != null ? method : mutableHttpRequest.getMethodName();
     }
 
     @Override
     public void setMethod(String method) {
-        throw new IllegalArgumentException("Not supported");
+        this.method = Objects.requireNonNull(method, "method");
+    }
+
+    /**
+     * @return The method a filter changed the request to, {@code null} if unchanged
+     */
+    @Nullable String getChangedMethod() {
+        return method;
     }
 
     @Override
@@ -128,32 +174,32 @@ final class JaxRsClientRequestContext implements ClientRequestContext {
     }
 
     @Override
-    public String getHeaderString(String name) {
+    public @Nullable String getHeaderString(String name) {
         return jaxRsHttpHeaders.getHeaderString(name);
     }
 
-    // @Override v4
+    @Override
     public boolean containsHeaderString(String name, String valueSeparatorRegex, Predicate<String> valuePredicate) {
         return JaxRsHttpHeaders.forRequest(mutableHttpRequest.getHeaders()).containsHeaderString(name, valueSeparatorRegex, valuePredicate);
     }
 
-    // @Override v4
+    @Override
     public boolean containsHeaderString(String name, Predicate<String> valuePredicate) {
         return JaxRsHttpHeaders.forRequest(mutableHttpRequest.getHeaders()).containsHeaderString(name, valuePredicate);
     }
 
     @Override
-    public Date getDate() {
+    public @Nullable Date getDate() {
         return jaxRsHttpHeaders.getDate();
     }
 
     @Override
-    public Locale getLanguage() {
+    public @Nullable Locale getLanguage() {
         return jaxRsHttpHeaders.getLanguage();
     }
 
     @Override
-    public MediaType getMediaType() {
+    public @Nullable MediaType getMediaType() {
         return jaxRsHttpHeaders.getMediaType();
     }
 
@@ -174,41 +220,59 @@ final class JaxRsClientRequestContext implements ClientRequestContext {
 
     @Override
     public boolean hasEntity() {
-        return mutableHttpRequest.getBody(bodyType).isPresent();
+        return entity != null;
     }
 
     @Override
-    public Object getEntity() {
-        return mutableHttpRequest.getBody(bodyType).orElse(null);
+    public @Nullable Object getEntity() {
+        return entity;
+    }
+
+    /**
+     * @return The type of the entity, as the filters left it
+     */
+    @SuppressWarnings("unchecked")
+    Argument<Object> getEntityArgument() {
+        return (Argument<Object>) bodyType;
     }
 
     @Override
-    public void setEntity(Object entity) {
-        mutableHttpRequest.body(entity);
-        bodyType = Argument.of(entity.getClass());
+    public void setEntity(@Nullable Object entity) {
+        // the annotations are kept, a null entity removes it
+        replaceEntity(entity, bodyType.getAnnotationMetadata());
+    }
+
+    private void replaceEntity(@Nullable Object entity, AnnotationMetadata annotationMetadata) {
+        if (entity instanceof GenericEntity<?> genericEntity) {
+            this.entity = genericEntity.getEntity();
+            this.bodyType = JaxRsClientEntityIO.argument(genericEntity, annotationMetadata);
+        } else if (entity == null) {
+            this.entity = null;
+            this.bodyType = Argument.of(Object.class, annotationMetadata);
+        } else {
+            this.entity = entity;
+            this.bodyType = Argument.of(entity.getClass(), annotationMetadata);
+        }
     }
 
     @Override
-    public Class<?> getEntityClass() {
-        return bodyType.getType();
+    public @Nullable Class<?> getEntityClass() {
+        // no entity, no entity type, like the other implementations
+        return entity == null ? null : bodyType.getType();
     }
 
     @Override
-    public Type getEntityType() {
-        return bodyType.asType();
+    public @Nullable Type getEntityType() {
+        return entity == null ? null : bodyType.asType();
     }
 
     @Override
-    public void setEntity(Object entity, Annotation[] annotations, MediaType mediaType) {
-        mutableHttpRequest.body(entity);
+    public void setEntity(@Nullable Object entity, Annotation @Nullable [] annotations, @Nullable MediaType mediaType) {
         if (mediaType != null) {
-            mutableHttpRequest.contentType(JaxRsUtils.convert(mediaType));
+            mutableHttpRequest.contentType(Objects.requireNonNull(JaxRsUtils.convert(mediaType)));
         }
-        bodyType = Argument.of(entity.getClass());
-        if (annotations != null) {
-            this.annotations = annotations;
-            bodyType = Argument.of(bodyType.getType(), JaxRsArgumentUtil.createAnnotationMetadata(annotations), bodyType.getTypeParameters());
-        }
+        this.annotations = annotations;
+        replaceEntity(entity, annotations == null ? AnnotationMetadata.EMPTY_METADATA : JaxRsArgumentUtil.createAnnotationMetadata(annotations));
     }
 
     @Override
@@ -221,12 +285,63 @@ final class JaxRsClientRequestContext implements ClientRequestContext {
 
     @Override
     public OutputStream getEntityStream() {
-        throw new UnsupportedOperationException();
+        if (entityStream != null) {
+            return entityStream;
+        }
+        if (entitySink == null) {
+            entitySink = new ByteArrayOutputStream();
+        }
+        return entitySink;
     }
 
     @Override
     public void setEntityStream(OutputStream outputStream) {
-        throw new UnsupportedOperationException();
+        getEntityStream();
+        this.entityStream = Objects.requireNonNull(outputStream, "outputStream");
+    }
+
+    /**
+     * @return Whether a filter replaced the entity stream
+     */
+    boolean isEntityStreamReplaced() {
+        return entityStream != null;
+    }
+
+    /**
+     * Write the entity through the entity stream a filter replaced.
+     *
+     * @param entity The written entity
+     * @return The entity as the stream wrote it, or the given one when no filter replaced it
+     * @throws IOException If the stream fails
+     */
+    byte[] writeThroughEntityStream(byte[] entity) throws IOException {
+        if (entityStream == null || entitySink == null) {
+            return entity;
+        }
+        entityStream.write(entity);
+        entityStream.flush();
+        entityStream.close();
+        return entitySink.toByteArray();
+    }
+
+    /**
+     * Close the entity stream a filter replaced, when the entity is not written through it, e.g.
+     * because its writer failed: the stream and the streams it wraps are owned by the exchange.
+     *
+     * @param failure The failure the closing failure is added to, {@code null} if none
+     */
+    void closeReplacedEntityStream(@Nullable Throwable failure) {
+        OutputStream stream = entityStream;
+        if (stream == null) {
+            return;
+        }
+        try {
+            stream.close();
+        } catch (IOException | RuntimeException e) {
+            if (failure != null && failure != e) {
+                failure.addSuppressed(e);
+            }
+        }
     }
 
     @Override
@@ -244,7 +359,7 @@ final class JaxRsClientRequestContext implements ClientRequestContext {
         this.response = response;
     }
 
-    public Response getResponse() {
+    public @Nullable Response getResponse() {
         return response;
     }
 }
