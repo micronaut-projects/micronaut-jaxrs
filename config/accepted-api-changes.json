@@ -63,5 +63,965 @@
     "type": "io.micronaut.jaxrs.runtime.ext.bind.ContextAnnotationBinder",
     "member": "Constructor io.micronaut.jaxrs.runtime.ext.bind.ContextAnnotationBinder(io.micronaut.context.BeanContext,io.micronaut.jaxrs.runtime.ext.bind.SimpleSecurityContextBinder)",
     "reason": "Micronaut Framework 4.0 major upgrade"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsMutableObjectHeadersMultivaluedMap$Definition",
+    "member": "Field $ANNOTATION_METADATA",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsMutableObjectHeadersMultivaluedMap$Definition",
+    "member": "Method io.micronaut.jaxrs.common.$JaxRsMutableObjectHeadersMultivaluedMap$Definition.getExposedTypes()",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsMutableObjectHeadersMultivaluedMap$Definition",
+    "member": "Method io.micronaut.jaxrs.common.$JaxRsMutableObjectHeadersMultivaluedMap$Definition.getReplacesDefinition()",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsMutableObjectHeadersMultivaluedMap$Definition",
+    "member": "Method io.micronaut.jaxrs.common.$JaxRsMutableObjectHeadersMultivaluedMap$Definition.instantiate(io.micronaut.context.BeanResolutionContext,io.micronaut.context.BeanContext)",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsMutableObjectHeadersMultivaluedMap$Definition",
+    "member": "Method io.micronaut.jaxrs.common.$JaxRsMutableObjectHeadersMultivaluedMap$Definition.isEnabled(io.micronaut.context.BeanContext)",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsMutableObjectHeadersMultivaluedMap$Definition",
+    "member": "Method io.micronaut.jaxrs.common.$JaxRsMutableObjectHeadersMultivaluedMap$Definition.isEnabled(io.micronaut.context.BeanContext,io.micronaut.context.BeanResolutionContext)",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsMutableObjectHeadersMultivaluedMap$Definition",
+    "member": "Method io.micronaut.jaxrs.common.$JaxRsMutableObjectHeadersMultivaluedMap$Definition.isParallel()",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsMutableObjectHeadersMultivaluedMap$Definition",
+    "member": "Method io.micronaut.jaxrs.common.$JaxRsMutableObjectHeadersMultivaluedMap$Definition.load()",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsMutableObjectHeadersMultivaluedMap$Definition",
+    "member": "Constructor io.micronaut.jaxrs.common.$JaxRsMutableObjectHeadersMultivaluedMap$Definition(java.lang.Class,io.micronaut.context.AbstractInitializableBeanDefinition$MethodOrFieldReference)",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsMutableObjectHeadersMultivaluedMap$Definition",
+    "member": "Constructor io.micronaut.jaxrs.common.$JaxRsMutableObjectHeadersMultivaluedMap$Definition()",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsMutableObjectHeadersMultivaluedMap$Definition",
+    "member": "Implemented interface io.micronaut.core.annotation.AnnotationMetadataProvider",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsMutableObjectHeadersMultivaluedMap$Definition",
+    "member": "Implemented interface io.micronaut.core.beans.BeanInfo",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsMutableObjectHeadersMultivaluedMap$Definition",
+    "member": "Implemented interface io.micronaut.context.BeanContextConfigurable",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsMutableObjectHeadersMultivaluedMap$Definition",
+    "member": "Implemented interface io.micronaut.inject.BeanType",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsMutableObjectHeadersMultivaluedMap$Definition",
+    "member": "Implemented interface io.micronaut.inject.InstantiatableBeanDefinition",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsMutableObjectHeadersMultivaluedMap$Definition",
+    "member": "Implemented interface io.micronaut.context.EnvironmentConfigurable",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsMutableObjectHeadersMultivaluedMap$Definition",
+    "member": "Implemented interface io.micronaut.core.annotation.AnnotationSource",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsMutableObjectHeadersMultivaluedMap$Definition",
+    "member": "Implemented interface io.micronaut.inject.BeanContextConditional",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsMutableObjectHeadersMultivaluedMap$Definition",
+    "member": "Implemented interface io.micronaut.inject.InjectableBeanDefinition",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsMutableObjectHeadersMultivaluedMap$Definition",
+    "member": "Implemented interface io.micronaut.core.order.Ordered",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsMutableObjectHeadersMultivaluedMap$Definition",
+    "member": "Implemented interface io.micronaut.core.annotation.AnnotationMetadataDelegate",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsMutableObjectHeadersMultivaluedMap$Definition",
+    "member": "Implemented interface io.micronaut.core.naming.Named",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsMutableObjectHeadersMultivaluedMap$Definition",
+    "member": "Implemented interface io.micronaut.core.annotation.AnnotationMetadata",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsMutableObjectHeadersMultivaluedMap$Definition",
+    "member": "Implemented interface io.micronaut.inject.QualifiedBeanType",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsMutableObjectHeadersMultivaluedMap$Definition",
+    "member": "Implemented interface io.micronaut.core.type.ArgumentCoercible",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsMutableObjectHeadersMultivaluedMap$Definition",
+    "member": "Implemented interface io.micronaut.inject.BeanDefinition",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsMutableObjectHeadersMultivaluedMap$Definition",
+    "member": "Implemented interface io.micronaut.inject.BeanDefinitionReference",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsObjectHeadersMultivaluedMap$Definition",
+    "member": "Field $ANNOTATION_METADATA",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsObjectHeadersMultivaluedMap$Definition",
+    "member": "Method io.micronaut.jaxrs.common.$JaxRsObjectHeadersMultivaluedMap$Definition.getExposedTypes()",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsObjectHeadersMultivaluedMap$Definition",
+    "member": "Method io.micronaut.jaxrs.common.$JaxRsObjectHeadersMultivaluedMap$Definition.getReplacesDefinition()",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsObjectHeadersMultivaluedMap$Definition",
+    "member": "Method io.micronaut.jaxrs.common.$JaxRsObjectHeadersMultivaluedMap$Definition.instantiate(io.micronaut.context.BeanResolutionContext,io.micronaut.context.BeanContext)",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsObjectHeadersMultivaluedMap$Definition",
+    "member": "Method io.micronaut.jaxrs.common.$JaxRsObjectHeadersMultivaluedMap$Definition.isEnabled(io.micronaut.context.BeanContext)",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsObjectHeadersMultivaluedMap$Definition",
+    "member": "Method io.micronaut.jaxrs.common.$JaxRsObjectHeadersMultivaluedMap$Definition.isEnabled(io.micronaut.context.BeanContext,io.micronaut.context.BeanResolutionContext)",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsObjectHeadersMultivaluedMap$Definition",
+    "member": "Method io.micronaut.jaxrs.common.$JaxRsObjectHeadersMultivaluedMap$Definition.isParallel()",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsObjectHeadersMultivaluedMap$Definition",
+    "member": "Method io.micronaut.jaxrs.common.$JaxRsObjectHeadersMultivaluedMap$Definition.load()",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsObjectHeadersMultivaluedMap$Definition",
+    "member": "Constructor io.micronaut.jaxrs.common.$JaxRsObjectHeadersMultivaluedMap$Definition(java.lang.Class,io.micronaut.context.AbstractInitializableBeanDefinition$MethodOrFieldReference)",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsObjectHeadersMultivaluedMap$Definition",
+    "member": "Constructor io.micronaut.jaxrs.common.$JaxRsObjectHeadersMultivaluedMap$Definition()",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsObjectHeadersMultivaluedMap$Definition",
+    "member": "Implemented interface io.micronaut.core.annotation.AnnotationMetadataProvider",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsObjectHeadersMultivaluedMap$Definition",
+    "member": "Implemented interface io.micronaut.core.beans.BeanInfo",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsObjectHeadersMultivaluedMap$Definition",
+    "member": "Implemented interface io.micronaut.context.BeanContextConfigurable",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsObjectHeadersMultivaluedMap$Definition",
+    "member": "Implemented interface io.micronaut.inject.BeanType",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsObjectHeadersMultivaluedMap$Definition",
+    "member": "Implemented interface io.micronaut.inject.InstantiatableBeanDefinition",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsObjectHeadersMultivaluedMap$Definition",
+    "member": "Implemented interface io.micronaut.context.EnvironmentConfigurable",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsObjectHeadersMultivaluedMap$Definition",
+    "member": "Implemented interface io.micronaut.core.annotation.AnnotationSource",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsObjectHeadersMultivaluedMap$Definition",
+    "member": "Implemented interface io.micronaut.inject.BeanContextConditional",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsObjectHeadersMultivaluedMap$Definition",
+    "member": "Implemented interface io.micronaut.inject.InjectableBeanDefinition",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsObjectHeadersMultivaluedMap$Definition",
+    "member": "Implemented interface io.micronaut.core.order.Ordered",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsObjectHeadersMultivaluedMap$Definition",
+    "member": "Implemented interface io.micronaut.core.annotation.AnnotationMetadataDelegate",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsObjectHeadersMultivaluedMap$Definition",
+    "member": "Implemented interface io.micronaut.core.naming.Named",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsObjectHeadersMultivaluedMap$Definition",
+    "member": "Implemented interface io.micronaut.core.annotation.AnnotationMetadata",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsObjectHeadersMultivaluedMap$Definition",
+    "member": "Implemented interface io.micronaut.inject.QualifiedBeanType",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsObjectHeadersMultivaluedMap$Definition",
+    "member": "Implemented interface io.micronaut.core.type.ArgumentCoercible",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsObjectHeadersMultivaluedMap$Definition",
+    "member": "Implemented interface io.micronaut.inject.BeanDefinition",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.$JaxRsObjectHeadersMultivaluedMap$Definition",
+    "member": "Implemented interface io.micronaut.inject.BeanDefinitionReference",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.body.standard.$JaxRsMultivaluedMapMessageBodyWriter$Definition",
+    "member": "Method io.micronaut.jaxrs.common.body.standard.$JaxRsMultivaluedMapMessageBodyWriter$Definition.getIndexes()",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.body.standard.$JaxRsMultivaluedStringObjectMapMessageBodyReader$Definition",
+    "member": "Method io.micronaut.jaxrs.common.body.standard.$JaxRsMultivaluedStringObjectMapMessageBodyReader$Definition.getIndexes()",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.body.standard.$JaxRsMultivaluedStringStringMapMessageBodyReader$Definition",
+    "member": "Method io.micronaut.jaxrs.common.body.standard.$JaxRsMultivaluedStringStringMapMessageBodyReader$Definition.getIndexes()",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.body.standard.JaxRsMultivaluedMapMessageBodyWriter",
+    "member": "Method io.micronaut.jaxrs.common.body.standard.JaxRsMultivaluedMapMessageBodyWriter.isWriteable(io.micronaut.core.type.Argument,io.micronaut.http.MediaType)",
+    "reason": "Internal API changed (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.body.standard.JaxRsMultivaluedMapMessageBodyWriter",
+    "member": "Method io.micronaut.jaxrs.common.body.standard.JaxRsMultivaluedMapMessageBodyWriter.writeTo(io.micronaut.core.type.Argument,io.micronaut.http.MediaType,jakarta.ws.rs.core.MultivaluedMap,io.micronaut.core.type.MutableHeaders,io.micronaut.core.io.buffer.ByteBufferFactory)",
+    "reason": "Internal API changed (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.body.standard.JaxRsMultivaluedMapMessageBodyWriter",
+    "member": "Method io.micronaut.jaxrs.common.body.standard.JaxRsMultivaluedMapMessageBodyWriter.writeTo(io.micronaut.core.type.Argument,io.micronaut.http.MediaType,jakarta.ws.rs.core.MultivaluedMap,io.micronaut.core.type.MutableHeaders,java.io.OutputStream)",
+    "reason": "Internal API changed (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.body.standard.JaxRsMultivaluedMapMessageBodyWriter",
+    "member": "Implemented interface io.micronaut.http.body.MessageBodyWriter",
+    "reason": "Internal API changed (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.body.standard.JaxRsMultivaluedStringObjectMapMessageBodyReader",
+    "member": "Method io.micronaut.jaxrs.common.body.standard.JaxRsMultivaluedStringObjectMapMessageBodyReader.isReadable(io.micronaut.core.type.Argument,io.micronaut.http.MediaType)",
+    "reason": "Internal API changed (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.body.standard.JaxRsMultivaluedStringObjectMapMessageBodyReader",
+    "member": "Method io.micronaut.jaxrs.common.body.standard.JaxRsMultivaluedStringObjectMapMessageBodyReader.read(io.micronaut.core.type.Argument,io.micronaut.http.MediaType,io.micronaut.core.type.Headers,java.io.InputStream)",
+    "reason": "Internal API changed (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.body.standard.JaxRsMultivaluedStringObjectMapMessageBodyReader",
+    "member": "Implemented interface io.micronaut.http.body.MessageBodyReader",
+    "reason": "Internal API changed (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.body.standard.JaxRsMultivaluedStringStringMapMessageBodyReader",
+    "member": "Method io.micronaut.jaxrs.common.body.standard.JaxRsMultivaluedStringStringMapMessageBodyReader.isReadable(io.micronaut.core.type.Argument,io.micronaut.http.MediaType)",
+    "reason": "Internal API changed (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.body.standard.JaxRsMultivaluedStringStringMapMessageBodyReader",
+    "member": "Method io.micronaut.jaxrs.common.body.standard.JaxRsMultivaluedStringStringMapMessageBodyReader.read(io.micronaut.core.type.Argument,io.micronaut.http.MediaType,io.micronaut.core.type.Headers,java.io.InputStream)",
+    "reason": "Internal API changed (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.body.standard.JaxRsMultivaluedStringStringMapMessageBodyReader",
+    "member": "Implemented interface io.micronaut.http.body.MessageBodyReader",
+    "reason": "Internal API changed (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.ByteArrayByteBuffer",
+    "member": "Method io.micronaut.jaxrs.common.ByteArrayByteBuffer.asNativeBuffer()",
+    "reason": "Internal class removed in favour of core byte buffers (JAX-RS runtime routes rework)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.ByteArrayByteBuffer",
+    "member": "Method io.micronaut.jaxrs.common.ByteArrayByteBuffer.asNioBuffer()",
+    "reason": "Internal class removed in favour of core byte buffers (JAX-RS runtime routes rework)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.ByteArrayByteBuffer",
+    "member": "Method io.micronaut.jaxrs.common.ByteArrayByteBuffer.asNioBuffer(int,int)",
+    "reason": "Internal class removed in favour of core byte buffers (JAX-RS runtime routes rework)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.ByteArrayByteBuffer",
+    "member": "Method io.micronaut.jaxrs.common.ByteArrayByteBuffer.capacity(int)",
+    "reason": "Internal class removed in favour of core byte buffers (JAX-RS runtime routes rework)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.ByteArrayByteBuffer",
+    "member": "Method io.micronaut.jaxrs.common.ByteArrayByteBuffer.getByte(int)",
+    "reason": "Internal class removed in favour of core byte buffers (JAX-RS runtime routes rework)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.ByteArrayByteBuffer",
+    "member": "Method io.micronaut.jaxrs.common.ByteArrayByteBuffer.indexOf(byte)",
+    "reason": "Internal class removed in favour of core byte buffers (JAX-RS runtime routes rework)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.ByteArrayByteBuffer",
+    "member": "Method io.micronaut.jaxrs.common.ByteArrayByteBuffer.maxCapacity()",
+    "reason": "Internal class removed in favour of core byte buffers (JAX-RS runtime routes rework)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.ByteArrayByteBuffer",
+    "member": "Method io.micronaut.jaxrs.common.ByteArrayByteBuffer.read()",
+    "reason": "Internal class removed in favour of core byte buffers (JAX-RS runtime routes rework)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.ByteArrayByteBuffer",
+    "member": "Method io.micronaut.jaxrs.common.ByteArrayByteBuffer.read(byte[])",
+    "reason": "Internal class removed in favour of core byte buffers (JAX-RS runtime routes rework)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.ByteArrayByteBuffer",
+    "member": "Method io.micronaut.jaxrs.common.ByteArrayByteBuffer.read(byte[],int,int)",
+    "reason": "Internal class removed in favour of core byte buffers (JAX-RS runtime routes rework)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.ByteArrayByteBuffer",
+    "member": "Method io.micronaut.jaxrs.common.ByteArrayByteBuffer.readableBytes()",
+    "reason": "Internal class removed in favour of core byte buffers (JAX-RS runtime routes rework)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.ByteArrayByteBuffer",
+    "member": "Method io.micronaut.jaxrs.common.ByteArrayByteBuffer.readCharSequence(int,java.nio.charset.Charset)",
+    "reason": "Internal class removed in favour of core byte buffers (JAX-RS runtime routes rework)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.ByteArrayByteBuffer",
+    "member": "Method io.micronaut.jaxrs.common.ByteArrayByteBuffer.readerIndex()",
+    "reason": "Internal class removed in favour of core byte buffers (JAX-RS runtime routes rework)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.ByteArrayByteBuffer",
+    "member": "Method io.micronaut.jaxrs.common.ByteArrayByteBuffer.readerIndex(int)",
+    "reason": "Internal class removed in favour of core byte buffers (JAX-RS runtime routes rework)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.ByteArrayByteBuffer",
+    "member": "Method io.micronaut.jaxrs.common.ByteArrayByteBuffer.slice(int,int)",
+    "reason": "Internal class removed in favour of core byte buffers (JAX-RS runtime routes rework)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.ByteArrayByteBuffer",
+    "member": "Method io.micronaut.jaxrs.common.ByteArrayByteBuffer.toByteArray()",
+    "reason": "Internal class removed in favour of core byte buffers (JAX-RS runtime routes rework)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.ByteArrayByteBuffer",
+    "member": "Method io.micronaut.jaxrs.common.ByteArrayByteBuffer.toInputStream()",
+    "reason": "Internal class removed in favour of core byte buffers (JAX-RS runtime routes rework)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.ByteArrayByteBuffer",
+    "member": "Method io.micronaut.jaxrs.common.ByteArrayByteBuffer.toOutputStream()",
+    "reason": "Internal class removed in favour of core byte buffers (JAX-RS runtime routes rework)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.ByteArrayByteBuffer",
+    "member": "Method io.micronaut.jaxrs.common.ByteArrayByteBuffer.toString(java.nio.charset.Charset)",
+    "reason": "Internal class removed in favour of core byte buffers (JAX-RS runtime routes rework)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.ByteArrayByteBuffer",
+    "member": "Method io.micronaut.jaxrs.common.ByteArrayByteBuffer.writableBytes()",
+    "reason": "Internal class removed in favour of core byte buffers (JAX-RS runtime routes rework)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.ByteArrayByteBuffer",
+    "member": "Method io.micronaut.jaxrs.common.ByteArrayByteBuffer.write(byte)",
+    "reason": "Internal class removed in favour of core byte buffers (JAX-RS runtime routes rework)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.ByteArrayByteBuffer",
+    "member": "Method io.micronaut.jaxrs.common.ByteArrayByteBuffer.write(byte[])",
+    "reason": "Internal class removed in favour of core byte buffers (JAX-RS runtime routes rework)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.ByteArrayByteBuffer",
+    "member": "Method io.micronaut.jaxrs.common.ByteArrayByteBuffer.write(java.lang.CharSequence,java.nio.charset.Charset)",
+    "reason": "Internal class removed in favour of core byte buffers (JAX-RS runtime routes rework)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.ByteArrayByteBuffer",
+    "member": "Method io.micronaut.jaxrs.common.ByteArrayByteBuffer.write(byte[],int,int)",
+    "reason": "Internal class removed in favour of core byte buffers (JAX-RS runtime routes rework)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.ByteArrayByteBuffer",
+    "member": "Method io.micronaut.jaxrs.common.ByteArrayByteBuffer.write(io.micronaut.core.io.buffer.ByteBuffer[])",
+    "reason": "Internal class removed in favour of core byte buffers (JAX-RS runtime routes rework)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.ByteArrayByteBuffer",
+    "member": "Method io.micronaut.jaxrs.common.ByteArrayByteBuffer.write(java.nio.ByteBuffer[])",
+    "reason": "Internal class removed in favour of core byte buffers (JAX-RS runtime routes rework)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.ByteArrayByteBuffer",
+    "member": "Method io.micronaut.jaxrs.common.ByteArrayByteBuffer.writerIndex()",
+    "reason": "Internal class removed in favour of core byte buffers (JAX-RS runtime routes rework)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.ByteArrayByteBuffer",
+    "member": "Method io.micronaut.jaxrs.common.ByteArrayByteBuffer.writerIndex(int)",
+    "reason": "Internal class removed in favour of core byte buffers (JAX-RS runtime routes rework)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.ByteArrayByteBuffer",
+    "member": "Constructor io.micronaut.jaxrs.common.ByteArrayByteBuffer(byte[],int)",
+    "reason": "Internal class removed in favour of core byte buffers (JAX-RS runtime routes rework)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.ByteArrayByteBuffer",
+    "member": "Constructor io.micronaut.jaxrs.common.ByteArrayByteBuffer(byte[])",
+    "reason": "Internal class removed in favour of core byte buffers (JAX-RS runtime routes rework)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.ByteArrayByteBuffer",
+    "member": "Implemented interface io.micronaut.core.io.buffer.ByteBuffer",
+    "reason": "Internal class removed in favour of core byte buffers (JAX-RS runtime routes rework)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.JaxRsInterceptedRead",
+    "member": "Constructor io.micronaut.jaxrs.common.JaxRsInterceptedRead(java.util.List)",
+    "reason": "Internal API changed (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.JaxRsInterceptedWrite",
+    "member": "Constructor io.micronaut.jaxrs.common.JaxRsInterceptedWrite(java.util.List)",
+    "reason": "Internal API changed (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.JaxRsMessageBodyReaderDefinition",
+    "member": "Constructor io.micronaut.jaxrs.common.JaxRsMessageBodyReaderDefinition(io.micronaut.core.type.Argument,io.micronaut.http.body.MessageBodyReader,int)",
+    "reason": "Internal API changed (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.JaxRsReaderInterceptorContext",
+    "member": "Constructor io.micronaut.jaxrs.common.JaxRsReaderInterceptorContext(java.util.Iterator,io.micronaut.jaxrs.common.JaxRsReaderInterceptorContext$IOProceedSupplier,io.micronaut.core.type.Argument,jakarta.ws.rs.core.MediaType,jakarta.ws.rs.core.MultivaluedMap,java.io.InputStream)",
+    "reason": "Internal API changed (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.JaxRsUtils",
+    "member": "Method io.micronaut.jaxrs.common.JaxRsUtils.getPriorityOrder(java.lang.Object)",
+    "reason": "Internal API changed (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.JaxRsUtils",
+    "member": "Method io.micronaut.jaxrs.common.JaxRsUtils.sortByPriority(java.util.List)",
+    "reason": "Internal API changed (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.common.JaxRsUtils",
+    "member": "Method io.micronaut.jaxrs.common.JaxRsUtils.sortByPriorityReversed(java.util.List)",
+    "reason": "Internal API changed (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsFilters$Definition",
+    "member": "Field $ANNOTATION_METADATA",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsFilters$Definition",
+    "member": "Method io.micronaut.jaxrs.container.$JaxRsFilters$Definition.getExposedTypes()",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsFilters$Definition",
+    "member": "Method io.micronaut.jaxrs.container.$JaxRsFilters$Definition.getReplacesDefinition()",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsFilters$Definition",
+    "member": "Method io.micronaut.jaxrs.container.$JaxRsFilters$Definition.instantiate(io.micronaut.context.BeanResolutionContext,io.micronaut.context.BeanContext)",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsFilters$Definition",
+    "member": "Method io.micronaut.jaxrs.container.$JaxRsFilters$Definition.isCandidateBean(io.micronaut.core.type.Argument)",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsFilters$Definition",
+    "member": "Method io.micronaut.jaxrs.container.$JaxRsFilters$Definition.isEnabled(io.micronaut.context.BeanContext)",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsFilters$Definition",
+    "member": "Method io.micronaut.jaxrs.container.$JaxRsFilters$Definition.isEnabled(io.micronaut.context.BeanContext,io.micronaut.context.BeanResolutionContext)",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsFilters$Definition",
+    "member": "Method io.micronaut.jaxrs.container.$JaxRsFilters$Definition.isParallel()",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsFilters$Definition",
+    "member": "Method io.micronaut.jaxrs.container.$JaxRsFilters$Definition.load()",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsFilters$Definition",
+    "member": "Constructor io.micronaut.jaxrs.container.$JaxRsFilters$Definition()",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsFilters$Definition",
+    "member": "Constructor io.micronaut.jaxrs.container.$JaxRsFilters$Definition(java.lang.Class,io.micronaut.context.AbstractInitializableBeanDefinition$MethodOrFieldReference)",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsFilters$Definition",
+    "member": "Implemented interface io.micronaut.core.annotation.AnnotationMetadataProvider",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsFilters$Definition",
+    "member": "Implemented interface io.micronaut.core.beans.BeanInfo",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsFilters$Definition",
+    "member": "Implemented interface io.micronaut.context.BeanContextConfigurable",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsFilters$Definition",
+    "member": "Implemented interface io.micronaut.inject.BeanType",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsFilters$Definition",
+    "member": "Implemented interface io.micronaut.inject.InstantiatableBeanDefinition",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsFilters$Definition",
+    "member": "Implemented interface io.micronaut.context.EnvironmentConfigurable",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsFilters$Definition",
+    "member": "Implemented interface io.micronaut.core.annotation.AnnotationSource",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsFilters$Definition",
+    "member": "Implemented interface io.micronaut.inject.BeanContextConditional",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsFilters$Definition",
+    "member": "Implemented interface io.micronaut.inject.InjectableBeanDefinition",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsFilters$Definition",
+    "member": "Implemented interface io.micronaut.core.order.Ordered",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsFilters$Definition",
+    "member": "Implemented interface io.micronaut.core.annotation.AnnotationMetadataDelegate",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsFilters$Definition",
+    "member": "Implemented interface io.micronaut.core.naming.Named",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsFilters$Definition",
+    "member": "Implemented interface io.micronaut.core.annotation.AnnotationMetadata",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsFilters$Definition",
+    "member": "Implemented interface io.micronaut.inject.QualifiedBeanType",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsFilters$Definition",
+    "member": "Implemented interface io.micronaut.core.type.ArgumentCoercible",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsFilters$Definition",
+    "member": "Implemented interface io.micronaut.inject.BeanDefinition",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsFilters$Definition",
+    "member": "Implemented interface io.micronaut.inject.BeanDefinitionReference",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsMessageBodyReaders$Definition",
+    "member": "Field $ANNOTATION_METADATA",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsMessageBodyReaders$Definition",
+    "member": "Method io.micronaut.jaxrs.container.$JaxRsMessageBodyReaders$Definition.getExposedTypes()",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsMessageBodyReaders$Definition",
+    "member": "Method io.micronaut.jaxrs.container.$JaxRsMessageBodyReaders$Definition.getIndexes()",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsMessageBodyReaders$Definition",
+    "member": "Method io.micronaut.jaxrs.container.$JaxRsMessageBodyReaders$Definition.getOrder()",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsMessageBodyReaders$Definition",
+    "member": "Method io.micronaut.jaxrs.container.$JaxRsMessageBodyReaders$Definition.getReplacesDefinition()",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsMessageBodyReaders$Definition",
+    "member": "Method io.micronaut.jaxrs.container.$JaxRsMessageBodyReaders$Definition.instantiate(io.micronaut.context.BeanResolutionContext,io.micronaut.context.BeanContext)",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsMessageBodyReaders$Definition",
+    "member": "Method io.micronaut.jaxrs.container.$JaxRsMessageBodyReaders$Definition.isEnabled(io.micronaut.context.BeanContext)",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsMessageBodyReaders$Definition",
+    "member": "Method io.micronaut.jaxrs.container.$JaxRsMessageBodyReaders$Definition.isEnabled(io.micronaut.context.BeanContext,io.micronaut.context.BeanResolutionContext)",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsMessageBodyReaders$Definition",
+    "member": "Method io.micronaut.jaxrs.container.$JaxRsMessageBodyReaders$Definition.isParallel()",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsMessageBodyReaders$Definition",
+    "member": "Method io.micronaut.jaxrs.container.$JaxRsMessageBodyReaders$Definition.load()",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsMessageBodyReaders$Definition",
+    "member": "Constructor io.micronaut.jaxrs.container.$JaxRsMessageBodyReaders$Definition(java.lang.Class,io.micronaut.context.AbstractInitializableBeanDefinition$MethodOrFieldReference)",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsMessageBodyReaders$Definition",
+    "member": "Constructor io.micronaut.jaxrs.container.$JaxRsMessageBodyReaders$Definition()",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsMessageBodyReaders$Definition",
+    "member": "Implemented interface io.micronaut.core.annotation.AnnotationMetadataProvider",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsMessageBodyReaders$Definition",
+    "member": "Implemented interface io.micronaut.core.beans.BeanInfo",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsMessageBodyReaders$Definition",
+    "member": "Implemented interface io.micronaut.context.BeanContextConfigurable",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsMessageBodyReaders$Definition",
+    "member": "Implemented interface io.micronaut.inject.BeanType",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsMessageBodyReaders$Definition",
+    "member": "Implemented interface io.micronaut.inject.InstantiatableBeanDefinition",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsMessageBodyReaders$Definition",
+    "member": "Implemented interface io.micronaut.context.EnvironmentConfigurable",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsMessageBodyReaders$Definition",
+    "member": "Implemented interface io.micronaut.core.annotation.AnnotationSource",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsMessageBodyReaders$Definition",
+    "member": "Implemented interface io.micronaut.inject.BeanContextConditional",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsMessageBodyReaders$Definition",
+    "member": "Implemented interface io.micronaut.inject.InjectableBeanDefinition",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsMessageBodyReaders$Definition",
+    "member": "Implemented interface io.micronaut.core.order.Ordered",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsMessageBodyReaders$Definition",
+    "member": "Implemented interface io.micronaut.core.annotation.AnnotationMetadataDelegate",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsMessageBodyReaders$Definition",
+    "member": "Implemented interface io.micronaut.core.naming.Named",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsMessageBodyReaders$Definition",
+    "member": "Implemented interface io.micronaut.core.annotation.AnnotationMetadata",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsMessageBodyReaders$Definition",
+    "member": "Implemented interface io.micronaut.inject.QualifiedBeanType",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsMessageBodyReaders$Definition",
+    "member": "Implemented interface io.micronaut.core.type.ArgumentCoercible",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsMessageBodyReaders$Definition",
+    "member": "Implemented interface io.micronaut.inject.BeanDefinition",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsMessageBodyReaders$Definition",
+    "member": "Implemented interface io.micronaut.inject.BeanDefinitionReference",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsOverrideStringMessageBodyReader$Definition",
+    "member": "Field $ANNOTATION_METADATA",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsOverrideStringMessageBodyReader$Definition",
+    "member": "Method io.micronaut.jaxrs.container.$JaxRsOverrideStringMessageBodyReader$Definition.getExposedTypes()",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsOverrideStringMessageBodyReader$Definition",
+    "member": "Method io.micronaut.jaxrs.container.$JaxRsOverrideStringMessageBodyReader$Definition.getIndexes()",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsOverrideStringMessageBodyReader$Definition",
+    "member": "Method io.micronaut.jaxrs.container.$JaxRsOverrideStringMessageBodyReader$Definition.getOrder()",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsOverrideStringMessageBodyReader$Definition",
+    "member": "Method io.micronaut.jaxrs.container.$JaxRsOverrideStringMessageBodyReader$Definition.getReplacesDefinition()",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsOverrideStringMessageBodyReader$Definition",
+    "member": "Method io.micronaut.jaxrs.container.$JaxRsOverrideStringMessageBodyReader$Definition.instantiate(io.micronaut.context.BeanResolutionContext,io.micronaut.context.BeanContext)",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsOverrideStringMessageBodyReader$Definition",
+    "member": "Method io.micronaut.jaxrs.container.$JaxRsOverrideStringMessageBodyReader$Definition.isEnabled(io.micronaut.context.BeanContext)",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsOverrideStringMessageBodyReader$Definition",
+    "member": "Method io.micronaut.jaxrs.container.$JaxRsOverrideStringMessageBodyReader$Definition.isEnabled(io.micronaut.context.BeanContext,io.micronaut.context.BeanResolutionContext)",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsOverrideStringMessageBodyReader$Definition",
+    "member": "Method io.micronaut.jaxrs.container.$JaxRsOverrideStringMessageBodyReader$Definition.isParallel()",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsOverrideStringMessageBodyReader$Definition",
+    "member": "Method io.micronaut.jaxrs.container.$JaxRsOverrideStringMessageBodyReader$Definition.load()",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsOverrideStringMessageBodyReader$Definition",
+    "member": "Constructor io.micronaut.jaxrs.container.$JaxRsOverrideStringMessageBodyReader$Definition()",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsOverrideStringMessageBodyReader$Definition",
+    "member": "Constructor io.micronaut.jaxrs.container.$JaxRsOverrideStringMessageBodyReader$Definition(java.lang.Class,io.micronaut.context.AbstractInitializableBeanDefinition$MethodOrFieldReference)",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsOverrideStringMessageBodyReader$Definition",
+    "member": "Implemented interface io.micronaut.core.annotation.AnnotationMetadataProvider",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsOverrideStringMessageBodyReader$Definition",
+    "member": "Implemented interface io.micronaut.core.beans.BeanInfo",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsOverrideStringMessageBodyReader$Definition",
+    "member": "Implemented interface io.micronaut.context.BeanContextConfigurable",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsOverrideStringMessageBodyReader$Definition",
+    "member": "Implemented interface io.micronaut.inject.BeanType",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsOverrideStringMessageBodyReader$Definition",
+    "member": "Implemented interface io.micronaut.inject.InstantiatableBeanDefinition",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsOverrideStringMessageBodyReader$Definition",
+    "member": "Implemented interface io.micronaut.context.EnvironmentConfigurable",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsOverrideStringMessageBodyReader$Definition",
+    "member": "Implemented interface io.micronaut.core.annotation.AnnotationSource",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsOverrideStringMessageBodyReader$Definition",
+    "member": "Implemented interface io.micronaut.inject.BeanContextConditional",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsOverrideStringMessageBodyReader$Definition",
+    "member": "Implemented interface io.micronaut.inject.InjectableBeanDefinition",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsOverrideStringMessageBodyReader$Definition",
+    "member": "Implemented interface io.micronaut.core.order.Ordered",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsOverrideStringMessageBodyReader$Definition",
+    "member": "Implemented interface io.micronaut.core.annotation.AnnotationMetadataDelegate",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsOverrideStringMessageBodyReader$Definition",
+    "member": "Implemented interface io.micronaut.core.naming.Named",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsOverrideStringMessageBodyReader$Definition",
+    "member": "Implemented interface io.micronaut.core.annotation.AnnotationMetadata",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsOverrideStringMessageBodyReader$Definition",
+    "member": "Implemented interface io.micronaut.inject.QualifiedBeanType",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsOverrideStringMessageBodyReader$Definition",
+    "member": "Implemented interface io.micronaut.core.type.ArgumentCoercible",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsOverrideStringMessageBodyReader$Definition",
+    "member": "Implemented interface io.micronaut.inject.BeanDefinition",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.container.$JaxRsOverrideStringMessageBodyReader$Definition",
+    "member": "Implemented interface io.micronaut.inject.BeanDefinitionReference",
+    "reason": "Internal bean is no longer registered as a bean (JAX-RS runtime routes rework for Jakarta REST 4.0)"
+  },
+  {
+    "type": "io.micronaut.jaxrs.runtime.ext.bind.UriInfoImpl",
+    "member": "Method io.micronaut.jaxrs.runtime.ext.bind.UriInfoImpl.getEncodedParameters(java.net.URI)",
+    "reason": "Internal helper removed (JAX-RS runtime routes rework)"
   }
 ]

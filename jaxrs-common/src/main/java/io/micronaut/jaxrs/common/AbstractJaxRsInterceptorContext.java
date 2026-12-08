@@ -15,16 +15,18 @@
  */
 package io.micronaut.jaxrs.common;
 
+import io.micronaut.jaxrs.common.reflect.JaxRsReflection;
 import io.micronaut.core.annotation.AnnotationMetadata;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.type.Argument;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.ext.InterceptorContext;
+import org.jspecify.annotations.Nullable;
 
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Type;
 import java.util.Collection;
-import java.util.LinkedHashMap;
+import java.util.Collections;
 import java.util.Map;
 import java.util.Objects;
 
@@ -37,15 +39,20 @@ import java.util.Objects;
 @Internal
 abstract sealed class AbstractJaxRsInterceptorContext implements InterceptorContext permits JaxRsReaderInterceptorContext, JaxRsWriterInterceptorContext {
 
-    private final Map<String, Object> properties = new LinkedHashMap<>();
+    // the properties of the request or response exchange, shared with its filter contexts
+    private final Map<String, Object> properties;
     private final Argument<?> argument;
+    @Nullable
     private MediaType mediaType;
+    @Nullable
     private Class<?> type;
+    @Nullable
     private Type genericType;
-    private Annotation[] annotations;
+    private Annotation @Nullable [] annotations;
 
-    protected AbstractJaxRsInterceptorContext(Argument<?> argument, MediaType mediaType) {
+    protected AbstractJaxRsInterceptorContext(Argument<?> argument, @Nullable MediaType mediaType, Map<String, Object> properties) {
         this.argument = argument;
+        this.properties = properties;
         this.mediaType = mediaType;
     }
 
@@ -54,19 +61,19 @@ abstract sealed class AbstractJaxRsInterceptorContext implements InterceptorCont
             return argument;
         }
         AnnotationMetadata annotationMetadata = annotations == null ? argument.getAnnotationMetadata() : JaxRsArgumentUtil.createAnnotationMetadata(annotations);
-        if (type != null && genericType != null) {
-            return Argument.of(
-                type,
-                annotationMetadata,
-                Argument.of(genericType)
-            );
+        if (type != null || genericType != null) {
+            // the effective class and generic type: the one an interceptor did not change is kept
+            Class<?> rawType = getType();
+            Argument<?> generic = genericType != null ? JaxRsReflection.get().argument(genericType) : argument;
+            if (generic.getType() == rawType) {
+                return Argument.of(rawType, annotationMetadata, generic.getTypeParameters());
+            }
+            // the class of the entity, a subclass of its generic type, e.g. an ArrayList of a List<String>
+            return generic.getType().isAssignableFrom(rawType)
+                ? JaxRsArgumentUtil.of(rawType, generic, annotationMetadata)
+                : Argument.of(rawType, annotationMetadata);
         }
-        if (genericType != null) {
-            return Argument.of(genericType).withAnnotationMetadata(annotationMetadata);
-        }
-        if (type != null) {
-            return Argument.of(type, annotationMetadata);
-        }
+        // the raw type and the generic type, which may differ, see JaxRsArgumentUtil#of
         return argument.withAnnotationMetadata(annotationMetadata);
     }
 
@@ -76,18 +83,24 @@ abstract sealed class AbstractJaxRsInterceptorContext implements InterceptorCont
     }
 
     @Override
-    public Object getProperty(String name) {
+    public @Nullable Object getProperty(String name) {
         return properties.get(name);
     }
 
     @Override
     public Collection<String> getPropertyNames() {
-        return properties.keySet();
+        // an immutable view (JAX-RS, InterceptorContext#getPropertyNames)
+        return Collections.unmodifiableSet(properties.keySet());
     }
 
     @Override
-    public void setProperty(String name, Object object) {
-        properties.put(name, object);
+    public void setProperty(String name, @Nullable Object object) {
+        // a null value removes the property (JAX-RS, InterceptorContext#setProperty)
+        if (object == null) {
+            properties.remove(name);
+        } else {
+            properties.put(name, object);
+        }
     }
 
     @Override
@@ -136,12 +149,12 @@ abstract sealed class AbstractJaxRsInterceptorContext implements InterceptorCont
     }
 
     @Override
-    public MediaType getMediaType() {
+    public @Nullable MediaType getMediaType() {
         return mediaType;
     }
 
     @Override
-    public void setMediaType(MediaType mediaType) {
+    public void setMediaType(@Nullable MediaType mediaType) {
         this.mediaType = mediaType;
     }
 
