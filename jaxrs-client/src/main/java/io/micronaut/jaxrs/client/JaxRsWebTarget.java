@@ -136,8 +136,8 @@ public final class JaxRsWebTarget implements WebTarget, JaxRsConfigurable<WebTar
         client.checkOpen();
         Objects.requireNonNull(templateValues, "Template values cannot be null");
         if (templateValues.isEmpty()) {
-            // a new target all the same, with a copy of the configuration
-            return new JaxRsWebTarget(client, uriBuilder.clone(), configuration.copy());
+            // the same instance (JAX-RS, WebTarget#resolveTemplates; the TCK checks it)
+            return this;
         }
         checkForNullKeysOrValues(templateValues);
         return new JaxRsWebTarget(
@@ -152,8 +152,8 @@ public final class JaxRsWebTarget implements WebTarget, JaxRsConfigurable<WebTar
         client.checkOpen();
         Objects.requireNonNull(templateValues, "Template values cannot be null");
         if (templateValues.isEmpty()) {
-            // a new target all the same, with a copy of the configuration
-            return new JaxRsWebTarget(client, uriBuilder.clone(), configuration.copy());
+            // the same instance (JAX-RS, WebTarget#resolveTemplates; the TCK checks it)
+            return this;
         }
         checkForNullKeysOrValues(templateValues);
         return new JaxRsWebTarget(
@@ -168,8 +168,8 @@ public final class JaxRsWebTarget implements WebTarget, JaxRsConfigurable<WebTar
         client.checkOpen();
         Objects.requireNonNull(templateValues, "Template values cannot be null");
         if (templateValues.isEmpty()) {
-            // a new target all the same, with a copy of the configuration
-            return new JaxRsWebTarget(client, uriBuilder.clone(), configuration.copy());
+            // the same instance (JAX-RS, WebTarget#resolveTemplates; the TCK checks it)
+            return this;
         }
         checkForNullKeysOrValues(templateValues);
         return new JaxRsWebTarget(
