@@ -17,10 +17,11 @@ package io.micronaut.jaxrs.common;
 
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.util.clhm.ConcurrentLinkedHashMap;
+import io.micronaut.http.util.HeaderElement;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.ext.RuntimeDelegate;
 
-import java.util.Arrays;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -47,18 +48,17 @@ final class MediaTypeHeaderDelegate implements RuntimeDelegate.HeaderDelegate<Ob
         if (result == null) {
             result = internalParse(type);
             MAP.put(type, result);
-            REVERSE_MAP.put(result, type);
         }
         return result;
     }
 
     /**
-     * Checks whether a string is quoted.
+     * Checks whether a value contains a character that requires a quoted string.
      *
-     * @param str The str
-     * @return True if it is
+     * @param str The value
+     * @return True if it requires quoting
      */
-    static boolean quoted(String str) {
+    static boolean requiresQuoting(String str) {
         for (int i = 0; i < str.length(); i++) {
             char c = str.charAt(i);
             for (char q : QUOTED_CHARS) {
@@ -71,16 +71,18 @@ final class MediaTypeHeaderDelegate implements RuntimeDelegate.HeaderDelegate<Ob
     }
 
     @SuppressWarnings("java:S3776")
-    private static MediaType internalParse(String type) {
+    private static MediaType internalParse(String text) {
+        // RFC 9110 5.6.6 and 8.3.1: optional whitespace around the media type and before the parameters
+        String type = text.trim();
         int typeIndex = type.indexOf('/');
         int paramIndex = type.indexOf(';');
         String major;
         String subtype;
-        if (typeIndex < 0) { // possible "*"
+        if (typeIndex < 0 || paramIndex > -1 && typeIndex > paramIndex) { // possible "*", a '/' of a parameter is not the one of the type
 
             major = type;
             if (paramIndex > -1) {
-                major = major.substring(0, paramIndex);
+                major = major.substring(0, paramIndex).trim();
             }
             if (!MediaType.MEDIA_TYPE_WILDCARD.equals(major)) {
                 throw new IllegalArgumentException(INVALID_MEDIA_TYPE + type);
@@ -89,7 +91,7 @@ final class MediaTypeHeaderDelegate implements RuntimeDelegate.HeaderDelegate<Ob
         } else {
             major = type.substring(0, typeIndex);
             if (paramIndex > -1) {
-                subtype = type.substring(typeIndex + 1, paramIndex);
+                subtype = type.substring(typeIndex + 1, paramIndex).trim();
             } else {
                 subtype = type.substring(typeIndex + 1);
             }
@@ -97,7 +99,8 @@ final class MediaTypeHeaderDelegate implements RuntimeDelegate.HeaderDelegate<Ob
         if (major.isEmpty() || subtype.isEmpty()) {
             throw new IllegalArgumentException(INVALID_MEDIA_TYPE + type);
         }
-        if (!isValid(major) || !isValid(subtype)) {
+        // RFC 9110 5.6.2: a type and a subtype are tokens
+        if (!HeaderElement.isToken(major) || !HeaderElement.isToken(subtype)) {
             throw new IllegalArgumentException(INVALID_MEDIA_TYPE + type);
         }
         String params = null;
@@ -105,19 +108,12 @@ final class MediaTypeHeaderDelegate implements RuntimeDelegate.HeaderDelegate<Ob
             params = type.substring(paramIndex + 1);
         }
         if (params != null && !params.isEmpty()) {
-            Map<String, String> typeParams = new ParameterParser().parse(params, ';');
+            // a parameter without a value is an empty value
+            Map<String, String> typeParams = HeaderElement.parse(";" + params).parameters();
             return new MediaType(major, subtype, typeParams);
         } else {
             return new MediaType(major, subtype);
         }
-    }
-
-    private static boolean isValid(String str) {
-        if (str == null || str.isEmpty()) {
-            return false;
-        }
-        char[] notValid = {'/', '\\', '?', ':', '<', '>', ';', '(', ')', '@', ',', '[', ']', '='};
-        return str.chars().noneMatch(c -> Arrays.binarySearch(notValid, (char) c) >= 0);
     }
 
     @Override
@@ -134,8 +130,8 @@ final class MediaTypeHeaderDelegate implements RuntimeDelegate.HeaderDelegate<Ob
         String result = REVERSE_MAP.get(type);
         if (result == null) {
             result = internalToString(type);
+            // not cached for parsing: MediaType equality ignores the case of the type, valueOf must not
             REVERSE_MAP.put(type, result);
-            MAP.put(result, type);
         }
         return result;
     }
@@ -143,15 +139,19 @@ final class MediaTypeHeaderDelegate implements RuntimeDelegate.HeaderDelegate<Ob
     private String internalToString(MediaType type) {
         StringBuilder buf = new StringBuilder();
 
-        buf.append(type.getType().toLowerCase()).append("/").append(type.getSubtype().toLowerCase());
+        buf.append(type.getType().toLowerCase(Locale.ROOT)).append("/").append(type.getSubtype().toLowerCase(Locale.ROOT));
         if (type.getParameters() == null || type.getParameters().isEmpty()) {
             return buf.toString();
         }
         for (String name : type.getParameters().keySet()) {
             buf.append(';').append(name).append('=');
             String val = type.getParameters().get(name);
-            if (quoted(val)) {
-                buf.append('"').append(val).append('"');
+            if (val == null) {
+                val = "";
+            }
+            if (val.isEmpty() || requiresQuoting(val)) {
+                // RFC 9110 5.6.4: a quote or a backslash in a quoted-string is a quoted-pair
+                JaxRsHeaderUtil.appendQuoted(buf, val);
             } else {
                 buf.append(val);
             }

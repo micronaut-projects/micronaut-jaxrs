@@ -20,7 +20,6 @@ import org.jspecify.annotations.Nullable;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.runtime.http.scope.RequestAware;
 import io.micronaut.runtime.http.scope.RequestScope;
-import io.micronaut.web.router.MethodBasedRouteInfo;
 import io.micronaut.web.router.RouteAttributes;
 import io.micronaut.web.router.RouteInfo;
 import io.micronaut.web.router.RouteMatch;
@@ -39,25 +38,32 @@ import java.lang.reflect.Method;
 @Internal
 public class JaxRsResourceInfo implements RequestAware, ResourceInfo {
 
-    private RouteInfo<?> routeInfo;
+    // the route is resolved when queried: a pre-matching filter can query it before it is matched
+    @Nullable
+    private HttpRequest<?> request;
 
     @Override
     public void setRequest(HttpRequest<?> request) {
-        routeInfo = RouteAttributes.getRouteMatch(request).map(RouteMatch::getRouteInfo).orElse(null);
+        this.request = request;
+    }
+
+    /**
+     * @return The route the request matched so far, {@code null} if none
+     */
+    private @Nullable RouteInfo<?> routeInfo() {
+        HttpRequest<?> current = request;
+        return current == null ? null : RouteAttributes.getRouteMatch(current).map(RouteMatch::getRouteInfo).orElse(null);
     }
 
     @Nullable
     @Override
     public Method getResourceMethod() {
-        if (routeInfo instanceof MethodBasedRouteInfo<?, ?> methodBasedRouteInfo) {
-            return methodBasedRouteInfo.getTargetMethod().getTargetMethod();
-        }
-        return null;
+        return JaxRsRouteSupport.resourceMethod(routeInfo());
     }
 
     @Nullable
     @Override
     public Class<?> getResourceClass() {
-        return routeInfo == null ? null : routeInfo.getDeclaringType();
+        return JaxRsRouteSupport.resourceClass(routeInfo());
     }
 }

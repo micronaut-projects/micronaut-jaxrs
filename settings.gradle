@@ -22,8 +22,11 @@ include 'jaxrs-server-security'
 include 'jaxrs-servlet'
 include 'jaxrs-client'
 include 'jaxrs-common'
+include 'jaxrs-standard-providers'
+include 'jaxrs-reflection'
 
 include 'tests:jaxrs-tck'
+include 'tests:jaxrs-conformance'
 
 enableFeaturePreview 'TYPESAFE_PROJECT_ACCESSORS'
 

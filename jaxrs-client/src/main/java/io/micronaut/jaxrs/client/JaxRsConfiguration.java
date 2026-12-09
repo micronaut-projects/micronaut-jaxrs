@@ -15,62 +15,38 @@
  */
 package io.micronaut.jaxrs.client;
 
-import io.micronaut.context.AnnotationReflectionUtils;
+import io.micronaut.jaxrs.common.reflect.JaxRsReflection;
 import io.micronaut.core.annotation.AnnotationMetadata;
-import io.micronaut.core.annotation.AnnotationValue;
 import io.micronaut.core.annotation.Internal;
 import org.jspecify.annotations.Nullable;
-import io.micronaut.core.io.buffer.ByteBuffer;
-import io.micronaut.core.order.OrderUtil;
-import io.micronaut.core.reflect.ReflectionUtils;
-import io.micronaut.core.type.Argument;
-import io.micronaut.core.type.Headers;
-import io.micronaut.http.HttpHeaders;
-import io.micronaut.http.HttpMessage;
-import io.micronaut.http.MediaType;
-import io.micronaut.http.MutableHttpMessage;
-import io.micronaut.http.body.TypedMessageBodyReader;
-import io.micronaut.http.body.TypedMessageBodyWriter;
-import io.micronaut.inject.annotation.MutableAnnotationMetadata;
-import io.micronaut.jaxrs.common.ByteArrayByteBuffer;
-import io.micronaut.jaxrs.common.HttpMessageEntityReader;
-import io.micronaut.jaxrs.common.JaxRsInterceptedRead;
-import io.micronaut.jaxrs.common.JaxRsInterceptedWrite;
-import io.micronaut.jaxrs.common.JaxRsMessageBodyReader;
-import io.micronaut.jaxrs.common.JaxRsMessageBodyReaderDefinition;
-import io.micronaut.jaxrs.common.JaxRsMessageBodyWriter;
-import io.micronaut.jaxrs.common.JaxRsUtils;
-import io.micronaut.jaxrs.common.JaxRsWriterInterceptorContextState;
-import jakarta.ws.rs.ConstrainedTo;
+import io.micronaut.http.body.MessageBodyHandlerRegistry;
+import io.micronaut.jaxrs.common.JaxRsRouteInterceptors;
 import jakarta.ws.rs.RuntimeType;
 import jakarta.ws.rs.client.ClientRequestFilter;
 import jakarta.ws.rs.client.ClientResponseFilter;
+import jakarta.ws.rs.client.RxInvokerProvider;
 import jakarta.ws.rs.core.Configuration;
 import jakarta.ws.rs.core.Feature;
+import jakarta.ws.rs.core.FeatureContext;
+import jakarta.ws.rs.ext.ContextResolver;
+import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.MessageBodyReader;
 import jakarta.ws.rs.ext.MessageBodyWriter;
+import jakarta.ws.rs.ext.ParamConverterProvider;
 import jakarta.ws.rs.ext.ReaderInterceptor;
 import jakarta.ws.rs.ext.WriterInterceptor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.ByteArrayOutputStream;
-import java.io.InputStream;
-import java.lang.annotation.Annotation;
-import java.lang.reflect.AnnotatedElement;
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -83,37 +59,124 @@ import java.util.stream.Stream;
 @Internal
 final class JaxRsConfiguration implements Configuration {
 
+    /**
+     * The priority of a component or contract registered without one: the one of its
+     * {@code @Priority} applies.
+     */
+    static final int NO_PRIORITY = Integer.MIN_VALUE;
+
+    // the provider contracts of a client component, see #getContracts
+    private static final List<Class<?>> CONTRACTS = List.of(
+        ClientRequestFilter.class, ClientResponseFilter.class, ReaderInterceptor.class, WriterInterceptor.class,
+        MessageBodyReader.class, MessageBodyWriter.class, ContextResolver.class, ExceptionMapper.class,
+        ParamConverterProvider.class, RxInvokerProvider.class, Feature.class);
+
     private static final Logger LOG = LoggerFactory.getLogger(JaxRsConfiguration.class);
+    // the properties and the enabled features, like the components immutable and replaced when
+    // they change: a copy, e.g. of a derived target, reads them while another thread configures
+    private volatile Map<String, Object> properties;
+    // the components, an immutable list replaced when one is registered: the copies of the
+    // configuration share it, and the providers found among it, until it changes
+    private volatile List<Component> components;
 
-    private final Map<String, Object> properties;
-    private final List<Component> components;
+    // the features whose configure returned true
+    private volatile List<Feature> enabledFeatures;
 
-    private List<ReaderInterceptor> readerInterceptors;
-    private List<WriterInterceptor> writerInterceptors;
-    private List<JaxRsMessageBodyReaderDefinition> readers;
-    private List<JaxRsMessageBodyWriterDefinition> writers;
-    private List<ClientRequestFilter> requestFilters;
-    private List<ClientResponseFilter> responseFilters;
+    // the providers found among the components, and the reading and writing of the entities
+    private final JaxRsClientProviders providers;
+    private final JaxRsClientEntityIO entityIO;
 
     public JaxRsConfiguration() {
-        this(new LinkedHashMap<>(), new ArrayList<>());
+        this(Collections.emptyMap(), List.of(), List.of(), null, null);
     }
 
-    public JaxRsConfiguration(Map<String, Object> properties, List<Component> components) {
+    private JaxRsConfiguration(Map<String, Object> properties, List<Component> components, List<Feature> enabledFeatures,
+                               JaxRsClientProviders.@Nullable Tables tables, @Nullable MessageBodyHandlerRegistry handlerRegistry) {
         this.properties = properties;
         this.components = components;
+        this.enabledFeatures = enabledFeatures;
+        this.providers = new JaxRsClientProviders(this, tables);
+        this.entityIO = new JaxRsClientEntityIO(providers, handlerRegistry);
     }
 
+    /**
+     * A copy of the configuration: the components keep their instances, and the providers found
+     * among them.
+     *
+     * @return The copy
+     */
     JaxRsConfiguration copy() {
-        return new JaxRsConfiguration(new LinkedHashMap<>(properties), new ArrayList<>(components));
+        return new JaxRsConfiguration(properties, components, enabledFeatures, providers.tables(), entityIO.handlerRegistry());
     }
 
-    public void addProperty(String name, Object value) {
-        properties.put(name, value);
+    /**
+     * Add a component: the components are replaced by a copy with it.
+     */
+    private synchronized void append(Component component) {
+        List<Component> appended = new ArrayList<>(components.size() + 1);
+        appended.addAll(components);
+        appended.add(component);
+        components = Collections.unmodifiableList(appended);
+    }
+
+    /**
+     * Replace the properties and components with the ones of another configuration.
+     *
+     * @param configuration The configuration
+     */
+    synchronized void replaceWith(Configuration configuration) {
+        if (configuration == this) {
+            // its own state: clearing it first would lose it
+            return;
+        }
+        if (configuration instanceof JaxRsConfiguration jaxRsConfiguration) {
+            properties = jaxRsConfiguration.properties;
+            components = jaxRsConfiguration.components;
+            enabledFeatures = jaxRsConfiguration.enabledFeatures;
+            return;
+        }
+        components = List.of();
+        enabledFeatures = List.of();
+        properties = Collections.unmodifiableMap(new LinkedHashMap<>(configuration.getProperties()));
+        // no contracts: registered for all of the ones it implements
+        for (Class<?> componentClass : configuration.getClasses()) {
+            Map<Class<?>, Integer> contracts = configuration.getContracts(componentClass);
+            if (contracts.isEmpty()) {
+                register(componentClass);
+            } else {
+                register(componentClass, contracts);
+            }
+        }
+        for (Object instance : configuration.getInstances()) {
+            Map<Class<?>, Integer> contracts = configuration.getContracts(instance.getClass());
+            if (contracts.isEmpty()) {
+                register(instance);
+            } else {
+                register(instance, contracts);
+            }
+        }
+    }
+
+    public synchronized void addProperty(String name, @Nullable Object value) {
+        Map<String, Object> changed = new LinkedHashMap<>(properties);
+        // a null value removes the property (JAX-RS, Configurable#property)
+        if (value == null) {
+            changed.remove(name);
+        } else {
+            changed.put(name, value);
+        }
+        properties = Collections.unmodifiableMap(changed);
+    }
+
+    /**
+     * @param handlerRegistry The body handlers of the HTTP client
+     */
+    void setHandlerRegistry(MessageBodyHandlerRegistry handlerRegistry) {
+        entityIO.setHandlerRegistry(handlerRegistry);
     }
 
     void register(Class<?> componentClass) {
-        register(componentClass, 0);
+        register(componentClass, NO_PRIORITY);
     }
 
     void register(Class<?> componentClass, int priority) {
@@ -124,19 +187,49 @@ final class JaxRsConfiguration implements Configuration {
         if (contracts == null || contracts.length == 0) {
             return;
         }
-        register(componentClass, 0, contracts);
+        register(componentClass, NO_PRIORITY, contracts);
     }
 
     private List<ComponentContract> toContracts(Class<?>[] contracts) {
-        return Arrays.stream(contracts).map(c -> new ComponentContract(c, 0)).toList();
+        return Arrays.stream(contracts).map(c -> new ComponentContract(c, NO_PRIORITY)).toList();
     }
 
     void register(Class<?> componentClass, int priority, Class<?>... contracts) {
-        components.add(new ClassComponent(componentClass, priority, toContracts(contracts)));
+        List<ComponentContract> assignable = assignable(componentClass, toContracts(contracts));
+        if (assignable != null) {
+            add(new ClassComponent(componentClass, priority, assignable));
+        }
     }
 
     void register(Class<?> componentClass, Map<Class<?>, Integer> contracts) {
-        components.add(new ClassComponent(componentClass, 0, toContracts(contracts)));
+        if (contracts == null || contracts.isEmpty()) {
+            // registered for no contract: ignored, like the one with no contract classes
+            return;
+        }
+        List<ComponentContract> assignable = assignable(componentClass, toContracts(contracts));
+        if (assignable != null) {
+            add(new ClassComponent(componentClass, NO_PRIORITY, assignable));
+        }
+    }
+
+    /**
+     * The contracts a component implements: the others are ignored, and a component that
+     * implements none of the given contracts is not registered (JAX-RS, {@code Configurable}).
+     *
+     * @return The contracts, or {@code null} if the component is not registered
+     */
+    private static @Nullable List<ComponentContract> assignable(Class<?> componentClass, List<ComponentContract> contracts) {
+        if (contracts.isEmpty()) {
+            return contracts;
+        }
+        List<ComponentContract> assignable = contracts.stream()
+            .filter(contract -> contract.contract().isAssignableFrom(componentClass))
+            .toList();
+        if (assignable.size() != contracts.size()) {
+            LOG.warn("The component {} does not implement the contracts {}: they are ignored", componentClass.getName(),
+                contracts.stream().filter(c -> !assignable.contains(c)).map(c -> c.contract().getName()).toList());
+        }
+        return assignable.isEmpty() ? null : assignable;
     }
 
     private List<ComponentContract> toContracts(Map<Class<?>, Integer> contracts) {
@@ -144,7 +237,18 @@ final class JaxRsConfiguration implements Configuration {
     }
 
     void register(Object component) {
-        register(component, 0);
+        register(component, NO_PRIORITY);
+    }
+
+    /**
+     * Register a standard provider of the client: several of them may be of the same class, e.g.
+     * the readers of the HTTP client.
+     *
+     * @param component The provider
+     */
+    void registerStandard(Object component) {
+        JaxRsClientProviders.inject(component, providers::contextValue);
+        append(InstanceComponent.of(component, NO_PRIORITY, List.of()));
     }
 
     void register(Object component, int priority) {
@@ -155,15 +259,59 @@ final class JaxRsConfiguration implements Configuration {
         if (contracts == null || contracts.length == 0) {
             return;
         }
-        register(component, 0, contracts);
+        register(component, NO_PRIORITY, contracts);
     }
 
     void register(Object component, int priority, Class<?>... contracts) {
-        components.add(new InstanceComponent(component, priority, toContracts(contracts)));
+        List<ComponentContract> assignable = assignable(component.getClass(), toContracts(contracts));
+        if (assignable != null) {
+            add(InstanceComponent.of(component, priority, assignable));
+        }
     }
 
     void register(Object component, Map<Class<?>, Integer> contracts) {
-        components.add(new InstanceComponent(component, 0, toContracts(contracts)));
+        if (contracts == null || contracts.isEmpty()) {
+            // registered for no contract: ignored, like the one with no contract classes
+            return;
+        }
+        List<ComponentContract> assignable = assignable(component.getClass(), toContracts(contracts));
+        if (assignable != null) {
+            add(InstanceComponent.of(component, NO_PRIORITY, assignable));
+        }
+    }
+
+    /**
+     * Add a component: a feature is configured, and is enabled when it says so (JAX-RS,
+     * {@code Feature#configure}). A component of a class that is registered already is ignored
+     * (JAX-RS, {@code Configurable}).
+     */
+    private synchronized void add(Component component) {
+        Class<?> componentClass = component.componentClass();
+        if (isRegistered(componentClass)) {
+            LOG.warn("The component {} is registered already: the registration is ignored", componentClass.getName());
+            return;
+        }
+        if (component instanceof InstanceComponent instanceComponent) {
+            // a registered instance is injected once, a class when it is instantiated
+            JaxRsClientProviders.inject(instanceComponent.component(), providers::contextValue);
+        }
+        append(component);
+        if (JaxRsClientProviders.isNotConstrainedToClient(component.metadata())) {
+            // kept in the configuration, which may configure a server, but not used by the client
+            LOG.warn("The component {} is constrained to another runtime than the client: the client ignores it", componentClass.getName());
+            return;
+        }
+        if (JaxRsClientProviders.registeredFor(component, Feature.class)) {
+            // a feature shared by configurations is injected with the one it configures
+            try (JaxRsClientProviders.CurrentScope ignored = providers.current()) {
+                Feature feature = component.tryGet(Feature.class, providers::contextValue);
+                if (feature != null && feature.configure(new ClientFeatureContext())) {
+                    List<Feature> enabled = new ArrayList<>(enabledFeatures);
+                    enabled.add(feature);
+                    enabledFeatures = Collections.unmodifiableList(enabled);
+                }
+            }
+        }
     }
 
     @Override
@@ -173,11 +321,11 @@ final class JaxRsConfiguration implements Configuration {
 
     @Override
     public Map<String, Object> getProperties() {
-        return Collections.unmodifiableMap(properties);
+        return properties;
     }
 
     @Override
-    public Object getProperty(String name) {
+    public @Nullable Object getProperty(String name) {
         return properties.get(name);
     }
 
@@ -188,12 +336,12 @@ final class JaxRsConfiguration implements Configuration {
 
     @Override
     public boolean isEnabled(Feature feature) {
-        return false;
+        return enabledFeatures.contains(feature);
     }
 
     @Override
     public boolean isEnabled(Class<? extends Feature> featureClass) {
-        return false;
+        return enabledFeatures.stream().anyMatch(feature -> feature.getClass() == featureClass);
     }
 
     @Override
@@ -218,322 +366,134 @@ final class JaxRsConfiguration implements Configuration {
 
     @Override
     public Map<Class<?>, Integer> getContracts(Class<?> componentClass) {
-        return components.stream()
-            .flatMap(c -> c.components().stream())
-            .collect(Collectors.toMap(component -> component.contract, component -> component.priority, (p1, p2) -> p1));
+        // the contracts it is registered for, all of the ones it implements without any, with
+        // their effective priorities (JAX-RS, Configuration#getContracts)
+        Map<Class<?>, Integer> contracts = new LinkedHashMap<>();
+        for (Component component : components) {
+            if (!component.is(componentClass)) {
+                continue;
+            }
+            List<Class<?>> registered = component.components().isEmpty()
+                ? CONTRACTS.stream().filter(contract -> contract.isAssignableFrom(componentClass)).toList()
+                : component.components().stream().<Class<?>>map(ComponentContract::contract).toList();
+            for (Class<?> contract : registered) {
+                contracts.putIfAbsent(contract, JaxRsClientProviders.priority(component, contract));
+            }
+        }
+        return Collections.unmodifiableMap(contracts);
     }
 
     @Override
     public Set<Class<?>> getClasses() {
         return components.stream()
             .flatMap(c -> c instanceof ClassComponent classComponent ? Stream.of(classComponent.componentClass) : Stream.empty())
-            .collect(Collectors.toSet());
+            .collect(Collectors.toUnmodifiableSet());
     }
 
     @Override
     public Set<Object> getInstances() {
         return components.stream()
             .flatMap(c -> c instanceof InstanceComponent instanceComponent ? Stream.of(instanceComponent.component) : Stream.empty())
-            .collect(Collectors.toSet());
+            .collect(Collectors.toUnmodifiableSet());
     }
 
-    private List<ReaderInterceptor> getReaderInterceptors() {
-        if (readerInterceptors == null) {
-            readerInterceptors = getComponentOfType(ReaderInterceptor.class);
-        }
-        return readerInterceptors;
+    /**
+     * @return The components, in the order of their registration
+     */
+    List<Component> components() {
+        return components;
     }
 
-    private List<WriterInterceptor> getWriterInterceptors() {
-        if (writerInterceptors == null) {
-            writerInterceptors = getComponentOfType(WriterInterceptor.class);
-        }
-        return writerInterceptors;
+    /**
+     * @return The providers found among the components
+     */
+    JaxRsClientProviders providers() {
+        return providers;
     }
 
-    private List<JaxRsMessageBodyReaderDefinition> getReaders() {
-        if (readers == null) {
-            readers = new ArrayList<>();
-            for (JaxRsConfiguration.Component component : components) {
-                MessageBodyReader<?> reader = component.tryGet(MessageBodyReader.class);
-                if (reader != null) {
-                    if (isNotConstrainedToClient(reader.getClass())) {
-                        continue;
-                    }
-                    readers.add(new JaxRsMessageBodyReaderDefinition(
-                        AnnotationReflectionUtils.resolveGenericToArgument(reader.getClass(), MessageBodyReader.class).getTypeParameters()[0],
-                        new JaxRsMessageBodyReader<>(reader),
-                        component.priority() == 0 ? JaxRsUtils.getPriorityOrder(reader) : component.priority()
-                    ));
-                }
-                io.micronaut.http.body.MessageBodyReader<?> micronautReader = component.tryGet(io.micronaut.http.body.MessageBodyReader.class);
-                if (micronautReader != null) {
-                    if (isNotConstrainedToClient(micronautReader.getClass())) {
-                        continue;
-                    }
-                    if (micronautReader instanceof TypedMessageBodyReader<?> typedMessageBodyReader) {
-                        Argument<?> type = typedMessageBodyReader.getType();
-                        if (isNotConstrainedToClient(typedMessageBodyReader.getClass())) {
-                            continue;
-                        }
-                        readers.add(new JaxRsMessageBodyReaderDefinition(
-                            type,
-                            micronautReader,
-                            component.priority() == 0 ? JaxRsUtils.getPriorityOrder(micronautReader) : component.priority()
-                        ));
-                    } else {
-                        readers.add(new JaxRsMessageBodyReaderDefinition(
-                            AnnotationReflectionUtils.resolveGenericToArgument(micronautReader.getClass(), io.micronaut.http.body.MessageBodyReader.class).getTypeParameters()[0],
-                            micronautReader,
-                            component.priority() == 0 ? JaxRsUtils.getPriorityOrder(micronautReader) : component.priority()
-                        ));
-                    }
-                }
-            }
-            OrderUtil.sortOrdered(readers);
-        }
-        return readers;
+    /**
+     * @return The reading and the writing of the entities
+     */
+    JaxRsClientEntityIO entityIO() {
+        return entityIO;
     }
 
-    private boolean isNotConstrainedToClient(Class<?> bodyHandler) {
-        AnnotationMetadata annotationMetadata = annotationMetadataOf(bodyHandler);
-        return isNotConstrainedToClient(annotationMetadata);
+    /**
+     * @return The request filters, in the order of their priorities
+     */
+    List<ClientRequestFilter> getRequestFilters() {
+        return providers.getRequestFilters();
     }
 
-    private boolean isNotConstrainedToClient(AnnotationMetadata annotationMetadata) {
-        AnnotationValue<ConstrainedTo> constrainedTo = annotationMetadata.getAnnotation(ConstrainedTo.class);
-        if (constrainedTo == null) {
-            return false;
-        }
-        Optional<RuntimeType> runtimeType = constrainedTo.enumValue(RuntimeType.class);
-        return runtimeType.isPresent() && runtimeType.get() != RuntimeType.CLIENT;
+    /**
+     * @return The response filters, in the reverse order of their priorities
+     */
+    List<ClientResponseFilter> getResponseFilters() {
+        return providers.getResponseFilters();
     }
 
-    private List<JaxRsMessageBodyWriterDefinition> getWriters() {
-        if (writers == null) {
-            writers = new ArrayList<>();
-            for (JaxRsConfiguration.Component component : components) {
-                MessageBodyWriter<?> writer = component.tryGet(MessageBodyWriter.class);
-                if (writer != null) {
-                    AnnotationMetadata annotationMetadata = annotationMetadataOf(writer.getClass());
-                    if (isNotConstrainedToClient(annotationMetadata)) {
-                        continue;
-                    }
-                    Argument<MessageBodyWriter> messageBodyWriterArgument = AnnotationReflectionUtils.resolveGenericToArgument(writer.getClass(), MessageBodyWriter.class);
-                    writers.add(new JaxRsMessageBodyWriterDefinition(
-                        messageBodyWriterArgument.getTypeParameters()[0],
-                        new JaxRsMessageBodyWriter<>(annotationMetadata, (MessageBodyWriter<Object>) writer),
-                        component.priority() == 0 ? JaxRsUtils.getPriorityOrder(writer) : component.priority()
-                    ));
-                }
-                io.micronaut.http.body.MessageBodyWriter<?> micronautWriter = component.tryGet(io.micronaut.http.body.MessageBodyWriter.class);
-                if (micronautWriter != null) {
-                    if (micronautWriter instanceof TypedMessageBodyWriter<?> typedMessageBodyWriter) {
-                        Argument<?> type = typedMessageBodyWriter.getType();
-                        writers.add(new JaxRsMessageBodyWriterDefinition(
-                            type,
-                            micronautWriter,
-                            component.priority() == 0 ? JaxRsUtils.getPriorityOrder(micronautWriter) : component.priority()
-                        ));
-                    } else {
-                        writers.add(new JaxRsMessageBodyWriterDefinition(
-                            AnnotationReflectionUtils.resolveGenericToArgument(micronautWriter.getClass(), io.micronaut.http.body.MessageBodyWriter.class).getTypeParameters()[0],
-                            micronautWriter,
-                            component.priority() == 0 ? JaxRsUtils.getPriorityOrder(micronautWriter) : component.priority()
-                        ));
-                    }
-                }
-            }
-            OrderUtil.sortOrdered(writers);
-        }
-        return writers;
+    /**
+     * @param type The type of the providers
+     * @param <T>  The type
+     * @return The registered providers of a type, in the order of their priorities
+     */
+    <T> List<T> getProviders(Class<T> type) {
+        return providers.getProviders(type);
     }
 
-    private static AnnotationMetadata annotationMetadataOf(AnnotatedElement annotatedElement) {
-        // Use AnnotationReflectionUtils#annotationMetadataOf
-        Annotation[] annotations = annotatedElement.getAnnotations();
-        if (annotations.length == 0) {
-            return AnnotationMetadata.EMPTY_METADATA;
-        }
-        MutableAnnotationMetadata mutableAnnotationMetadata = new MutableAnnotationMetadata();
-        for (Annotation annotation : annotations) {
-            Map<CharSequence, Object> values = new LinkedHashMap<>();
-            Class<? extends Annotation> annotationType = annotation.annotationType();
-            Method[] methods = annotationType.getMethods();
-            for (Method method : methods) {
-                if (!method.getDeclaringClass().equals(annotationType)) {
-                    continue;
-                }
-                Object value = ReflectionUtils.invokeMethod(annotation, method);
-                if (value != null) {
-                    values.put(method.getName(), value);
-                }
-            }
-            mutableAnnotationMetadata.addAnnotation(annotationType.getName(), values);
-        }
-        return mutableAnnotationMetadata;
-    }
-
-    public HttpMessageEntityReader createHttpMessageEntityReader() {
-        return new HttpMessageEntityReader() {
-
-            @Override
-            public <T> T readEntity(HttpMessage<?> message, Argument<T> entityType) {
-                ByteBuffer<?> byteBuffer = message.getBody(ByteBuffer.class)
-                    .or(() -> message.getBody(byte[].class).map(ByteArrayByteBuffer::new))
-                    .orElse(null);
-                if (byteBuffer != null) {
-                    List<ReaderInterceptor> readerInterceptors = getReaderInterceptors();
-                    io.micronaut.http.MediaType mediaType = message.getContentType().orElse(MediaType.ALL_TYPE);
-                    HttpHeaders headers = message.getHeaders();
-                    if (readerInterceptors.isEmpty()) {
-                        io.micronaut.http.body.MessageBodyReader<T> reader = findReader(entityType, mediaType);
-                        if (reader != null) {
-                            return reader.read(entityType, mediaType, headers, byteBuffer);
-                        }
-                    } else {
-                        return new JaxRsInterceptedRead<T>(readerInterceptors) {
-
-                            @Override
-                            protected T readFromAfterInterception(Argument<Object> type, MediaType mediaType, Headers httpHeaders, InputStream inputStream) {
-                                io.micronaut.http.body.MessageBodyReader<Object> reader = findReader(type, mediaType);
-                                if (reader != null) {
-                                    return (T) reader.read(type, mediaType, headers, inputStream);
-                                }
-                                throw new IllegalStateException("No reader found for type " + type.getType() + " and mediaType " + mediaType);
-                            }
-
-                        }.intercept(entityType, mediaType, headers, byteBuffer.toInputStream());
-                    }
-                }
-                return super.readEntity(message, entityType);
-            }
-        };
-    }
-
-    private <T> io.micronaut.http.body.@Nullable MessageBodyReader<T> findReader(Argument<T> argument,
-                                                                                MediaType mediaType) {
-        // First, let's try to find JaxRs reader
-        for (JaxRsMessageBodyReaderDefinition readerDer : getReaders()) {
-            io.micronaut.http.body.MessageBodyReader<T> reader = (io.micronaut.http.body.MessageBodyReader<T>) readerDer.messageBodyReader();
-            if (reader instanceof JaxRsMessageBodyReader<?>) {
-                if (readerDer.type().isAssignableFrom(argument.getType()) && reader.isReadable(argument, mediaType)) {
-                    return reader;
-                }
-            }
-        }
-        // Find any kind of reader
-        for (JaxRsMessageBodyReaderDefinition readerDer : getReaders()) {
-            io.micronaut.http.body.MessageBodyReader<T> reader = (io.micronaut.http.body.MessageBodyReader<T>) readerDer.messageBodyReader();
-            if (readerDer.type().isAssignableFrom(argument.getType()) && reader.isReadable(argument, mediaType)) {
-                return reader;
-            }
-        }
-        return null;
-    }
-
-    <T> void writeBody(MutableHttpMessage<?> mutableHttpMessage, Argument<T> bodyArgument, T body) {
-        if (body == null) {
-            return;
-        }
-        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
-        io.micronaut.http.MediaType mediaType = mutableHttpMessage.getContentType().orElse(MediaType.ALL_TYPE);
-
-        final AtomicBoolean written = new AtomicBoolean(false);
-        List<WriterInterceptor> writerInterceptors = getWriterInterceptors();
-        if (writerInterceptors.isEmpty()) {
-            io.micronaut.http.body.MessageBodyWriter<T> writer = findWriter(bodyArgument, mediaType);
-            if (writer != null) {
-                writer.writeTo(bodyArgument, mediaType, body, mutableHttpMessage.getHeaders(), outputStream);
-                written.set(true);
-            }
-        } else {
-            new JaxRsInterceptedWrite<T, JaxRsWriterInterceptorContextState.ClassicState>(writerInterceptors) {
-
-                @Override
-                protected void writeToAfterInterception(Argument<Object> argument, MediaType mediaType, JaxRsWriterInterceptorContextState.ClassicState state) {
-                    io.micronaut.http.body.MessageBodyWriter<Object> writer = findWriter(argument, mediaType);
-                    if (writer != null) {
-                        writer.writeTo(argument, mediaType, state.getEntity(), mutableHttpMessage.getHeaders(), state.getOutputStream());
-                        written.set(true);
-                    }
-                }
-
-            }.intercept(bodyArgument, mediaType, new JaxRsWriterInterceptorContextState.ClassicState(mutableHttpMessage.getHeaders(), body, outputStream));
-        }
-
-        if (written.get()) {
-            mutableHttpMessage.body(outputStream.toByteArray());
-        } else if (!getWriterInterceptors().isEmpty()) {
-            throw new IllegalStateException("Unknown entity type " + bodyArgument.getType());
-        } else {
-            mutableHttpMessage.body(body);
-        }
-    }
-
-    private <T> io.micronaut.http.body.@Nullable MessageBodyWriter<T> findWriter(Argument<T> argument,
-                                                                                MediaType mediaType) {
-        // First, let's try to find JaxRs writer
-        for (JaxRsMessageBodyWriterDefinition writerDef : getWriters()) {
-            io.micronaut.http.body.MessageBodyWriter<T> writer = (io.micronaut.http.body.MessageBodyWriter<T>) writerDef.messageBodyWriter();
-            if (writer instanceof JaxRsMessageBodyWriter<?>) {
-                if (writerDef.type().isAssignableFrom(argument.getType()) && writer.isWriteable(argument, mediaType)) {
-                    return writer;
-                }
-            }
-        }
-        // Find any kind of writer
-        for (JaxRsMessageBodyWriterDefinition writerDef : getWriters()) {
-            io.micronaut.http.body.MessageBodyWriter<T> writer = (io.micronaut.http.body.MessageBodyWriter<T>) writerDef.messageBodyWriter();
-            if (writerDef.type().isAssignableFrom(argument.getType()) && writer.isWriteable(argument, mediaType)) {
-                return writer;
-            }
-        }
-        return null;
-    }
-
-    public List<ClientRequestFilter> getRequestFilters() {
-        if (requestFilters == null) {
-            requestFilters = getComponentOfType(ClientRequestFilter.class);
-        }
-        return requestFilters;
-    }
-
-    public List<ClientResponseFilter> getResponseFilters() {
-        if (responseFilters == null) {
-            responseFilters = getComponentOfType(ClientResponseFilter.class);
-        }
-        return responseFilters;
-    }
-
-    private <T> List<T> getComponentOfType(Class<T> type) {
-        var valuesWithPriority = new ArrayList<Map.Entry<T, Integer>>();
-        for (JaxRsConfiguration.Component component : components) {
-            T instance = component.tryGet(type);
-            if (instance != null) {
-                valuesWithPriority.add(Map.entry(instance, component.priority() == 0 ? JaxRsUtils.getPriorityOrder(instance) : component.priority()));
-            }
-        }
-        valuesWithPriority.sort(Comparator.comparingInt(Map.Entry::getValue));
-        return valuesWithPriority.stream().map(Map.Entry::getKey).collect(Collectors.toList());
+    /**
+     * Make the providers of this configuration the current ones until the returned scope is
+     * closed, see {@link JaxRsClientProviders#current()}.
+     *
+     * @return The scope, which restores the previous providers once closed
+     */
+    JaxRsClientProviders.CurrentScope current() {
+        return providers.current();
     }
 
     sealed interface Component {
 
         boolean is(Class<?> type);
 
-        <T> T tryGet(Class<T> type);
+        Class<?> componentClass();
+
+        /**
+         * @param type          The contract the component is used as
+         * @param contextValues The values of the {@code @Context} parameters of the constructor of
+         *                      a component registered as a class, by type, {@code null} for none
+         * @param <T>           The type
+         * @return The component, {@code null} when it is not of the type
+         */
+        <T> @Nullable T tryGet(Class<T> type, Function<Class<?>, @Nullable Object> contextValues);
 
         int priority();
 
+        /**
+         * @return Whether the component is being instantiated on the current thread
+         */
+        default boolean isConstructing() {
+            return false;
+        }
+
         List<ComponentContract> components();
+
+        /**
+         * @return The annotations of the class of the component, read when it is registered, see
+         * {@link JaxRsRouteInterceptors#metadata(Class)}
+         */
+        AnnotationMetadata metadata();
 
     }
 
     record InstanceComponent(Object component, int priority,
-                             List<ComponentContract> components) implements Component {
+                             List<ComponentContract> components, AnnotationMetadata metadata) implements Component {
+
+        static InstanceComponent of(Object component, int priority, List<ComponentContract> components) {
+            return new InstanceComponent(component, priority, components, JaxRsRouteInterceptors.metadata(component.getClass()));
+        }
+
         @Override
-        public <T> T tryGet(Class<T> type) {
+        public <T> @Nullable T tryGet(Class<T> type, Function<Class<?>, @Nullable Object> contextValues) {
             if (type.isInstance(component)) {
                 return (T) component;
             }
@@ -544,17 +504,73 @@ final class JaxRsConfiguration implements Configuration {
         public boolean is(Class<?> type) {
             return type.equals(component.getClass());
         }
-    }
-
-    record ClassComponent(Class<?> componentClass, int priority,
-                          List<ComponentContract> components) implements Component {
 
         @Override
-        public <T> T tryGet(Class<T> type) {
+        public Class<?> componentClass() {
+            return component.getClass();
+        }
+    }
+
+    /**
+     * A component registered as a class: it is instantiated and injected once, when it is first
+     * used, and the copies of the configuration share the instance.
+     */
+    static final class ClassComponent implements Component {
+
+        private final Class<?> componentClass;
+        private final int priority;
+        private final List<ComponentContract> components;
+        private final AnnotationMetadata metadata;
+        private volatile @Nullable Object instance;
+        // the thread that instantiates it, null if none
+        private volatile @Nullable Thread constructing;
+
+        ClassComponent(Class<?> componentClass, int priority, List<ComponentContract> components) {
+            this.componentClass = componentClass;
+            this.priority = priority;
+            this.components = components;
+            this.metadata = JaxRsRouteInterceptors.metadata(componentClass);
+        }
+
+        @Override
+        public AnnotationMetadata metadata() {
+            return metadata;
+        }
+
+        @Override
+        @SuppressWarnings("unchecked")
+        public <T> @Nullable T tryGet(Class<T> type, Function<Class<?>, @Nullable Object> contextValues) {
             if (type.isAssignableFrom(componentClass)) {
-                return initialize(componentClass);
+                return (T) instance(contextValues);
             }
             return null;
+        }
+
+        private Object instance(Function<Class<?>, @Nullable Object> contextValues) {
+            Object current = instance;
+            if (current == null) {
+                synchronized (this) {
+                    current = instance;
+                    if (current == null) {
+                        // with the longest constructor of its context values (JAX-RS 4.1.3), its
+                        // fields injected once, with the context of the configuration that uses it first
+                        constructing = Thread.currentThread();
+                        try {
+                            current = JaxRsReflection.get().instantiate(componentClass, contextValues);
+                        } finally {
+                            constructing = null;
+                        }
+                        JaxRsClientProviders.inject(current, contextValues);
+                        instance = current;
+                    }
+                }
+            }
+            return current;
+        }
+
+        @Override
+        public boolean isConstructing() {
+            return constructing == Thread.currentThread();
         }
 
         @Override
@@ -562,17 +578,84 @@ final class JaxRsConfiguration implements Configuration {
             return type.equals(componentClass);
         }
 
-        private <T> T initialize(Class<?> clazz) {
-            try {
-                Optional<? extends Constructor<?>> optionalConstructor = ReflectionUtils.findConstructor(clazz);
-                if (optionalConstructor.isPresent()) {
-                    return (T) optionalConstructor.get().newInstance();
-                }
-                LOG.error("Cannot initialize class {}", clazz);
-                return null;
-            } catch (Exception e) {
-                throw new RuntimeException(e);
-            }
+        @Override
+        public Class<?> componentClass() {
+            return componentClass;
+        }
+
+        @Override
+        public int priority() {
+            return priority;
+        }
+
+        @Override
+        public List<ComponentContract> components() {
+            return components;
+        }
+    }
+
+    /**
+     * The context a feature registers its components in: the configuration.
+     */
+    private final class ClientFeatureContext implements FeatureContext {
+
+        @Override
+        public Configuration getConfiguration() {
+            return JaxRsConfiguration.this;
+        }
+
+        @Override
+        public FeatureContext property(String name, Object value) {
+            addProperty(name, value);
+            return this;
+        }
+
+        @Override
+        public FeatureContext register(Class<?> componentClass) {
+            JaxRsConfiguration.this.register(componentClass);
+            return this;
+        }
+
+        @Override
+        public FeatureContext register(Class<?> componentClass, int priority) {
+            JaxRsConfiguration.this.register(componentClass, priority);
+            return this;
+        }
+
+        @Override
+        public FeatureContext register(Class<?> componentClass, Class<?>... contracts) {
+            JaxRsConfiguration.this.register(componentClass, contracts);
+            return this;
+        }
+
+        @Override
+        public FeatureContext register(Class<?> componentClass, Map<Class<?>, Integer> contracts) {
+            JaxRsConfiguration.this.register(componentClass, contracts);
+            return this;
+        }
+
+        @Override
+        public FeatureContext register(Object component) {
+            JaxRsConfiguration.this.register(component);
+            return this;
+        }
+
+        @Override
+        public FeatureContext register(Object component, int priority) {
+            JaxRsConfiguration.this.register(component, priority);
+            return this;
+        }
+
+        @Override
+        public FeatureContext register(Object component, Class<?>... contracts) {
+            JaxRsConfiguration.this.register(component, contracts);
+            return this;
+        }
+
+        @Override
+        public FeatureContext register(Object component, Map<Class<?>, Integer> contracts) {
+            JaxRsConfiguration.this.register(component, contracts);
+            return this;
         }
     }
 

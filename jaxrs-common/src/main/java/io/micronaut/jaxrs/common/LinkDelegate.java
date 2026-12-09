@@ -18,13 +18,20 @@ package io.micronaut.jaxrs.common;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.util.ArgumentUtils;
 import jakarta.ws.rs.core.Link;
-import jakarta.ws.rs.core.MultivaluedHashMap;
+import jakarta.ws.rs.core.AbstractMultivaluedMap;
 import jakarta.ws.rs.core.MultivaluedMap;
+import jakarta.ws.rs.core.UriBuilderException;
 import jakarta.ws.rs.ext.RuntimeDelegate;
+import org.jspecify.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.Set;
 
 /**
  * @author <a href="mailto:bill@burkecentral.com">Bill Burke</a>
@@ -36,9 +43,34 @@ final class LinkDelegate implements RuntimeDelegate.HeaderDelegate<Link> {
     @Override
     public Link fromString(String value) throws IllegalArgumentException {
         ArgumentUtils.requireNonNull("value", value);
-        Parser parser = new Parser(value);
+        Parser parser = new Parser(value, 0);
         parser.parse();
+        if (parser.curr < value.length()) {
+            throw new IllegalArgumentException("Unable to parse Link header. Too many links in declaration: " + value);
+        }
         return parser.getLink();
+    }
+
+    /**
+     * The links of a header value, which has one link or several separated by commas
+     * (RFC 8288, 3).
+     *
+     * @param value The value of a Link header
+     * @return The links
+     */
+    static List<Link> parseAll(String value) {
+        ArgumentUtils.requireNonNull("value", value);
+        List<Link> links = new ArrayList<>();
+        int start = 0;
+        while (start < value.length()) {
+            Parser parser = new Parser(value, start);
+            if (parser.skipSeparators()) {
+                parser.parse();
+                links.add(parser.getLink());
+            }
+            start = parser.curr;
+        }
+        return links;
     }
 
     @Override
@@ -48,7 +80,8 @@ final class LinkDelegate implements RuntimeDelegate.HeaderDelegate<Link> {
         buf.append(value.getUri().toString()).append(">");
 
         for (Map.Entry<String, String> entry : value.getParams().entrySet()) {
-            buf.append("; ").append(entry.getKey()).append("=\"").append(entry.getValue()).append("\"");
+            buf.append("; ").append(entry.getKey()).append('=');
+            JaxRsHeaderUtil.appendQuoted(buf, entry.getValue());
         }
 
         return buf.toString();
@@ -64,18 +97,36 @@ final class LinkDelegate implements RuntimeDelegate.HeaderDelegate<Link> {
         private final Link.Builder builder;
         private int curr;
 
-        Parser(final String value) {
+        Parser(final String value, int start) {
             this.value = value;
+            this.curr = start;
             builder = new LinkBuilderImpl();
         }
 
+        /**
+         * Skip the separators before a link.
+         *
+         * @return Whether there is a link
+         */
+        boolean skipSeparators() {
+            while (curr < value.length() && (value.charAt(curr) == ',' || Character.isWhitespace(value.charAt(curr)))) {
+                curr++;
+            }
+            return curr < value.length();
+        }
+
         public Link getLink() {
-            return builder.build();
+            try {
+                return builder.build();
+            } catch (UriBuilderException e) {
+                throw new IllegalArgumentException("Unable to parse Link header. Invalid link: " + value, e);
+            }
         }
 
         void parse() {
             String href = null;
-            MultivaluedMap<String, String> attributes = new MultivaluedHashMap<>();
+            // in the order of the header, the first occurrence of a parameter wins
+            MultivaluedMap<String, String> attributes = new AbstractMultivaluedMap<>(new LinkedHashMap<>()) { };
             while (curr < value.length()) {
 
                 char c = value.charAt(curr);
@@ -84,8 +135,13 @@ final class LinkDelegate implements RuntimeDelegate.HeaderDelegate<Link> {
                         throw new IllegalArgumentException("Unable to parse Link header. Too many links in declaration: " + value);
                     }
                     href = parseLink();
-                } else if (c == ';' || c == ' ') {
+                } else if (c == ';' || c == ' ' || c == '\t') {
+                    // RFC 8288 3: optional whitespace, spaces or tabs, around the semicolons
                     curr++;
+                } else if (c == ',') {
+                    // the end of this link, another one follows
+                    curr++;
+                    break;
                 } else {
                     parseAttribute(attributes);
                 }
@@ -95,34 +151,29 @@ final class LinkDelegate implements RuntimeDelegate.HeaderDelegate<Link> {
 
         }
 
-        void populateLink(String href, MultivaluedMap<String, String> attributes) {
+        void populateLink(@Nullable String href, MultivaluedMap<String, String> attributes) {
             builder.uri(href);
+            Set<String> seen = new HashSet<>();
             for (Entry<String, List<String>> entry : attributes.entrySet()) {
                 List<String> values = entry.getValue();
-                switch (entry.getKey()) {
-                    case "rel":
-                        for (String val : values) {
-                            builder.rel(val);
+                // RFC 8288 3.3 and 3.4.1: the occurrences of rel, title and type after the first are ignored
+                // RFC 8288 2.2: the parameter names are case-insensitive, the other ones keep their case
+                String lowercase = entry.getKey().toLowerCase(Locale.ROOT);
+                switch (lowercase) {
+                    case "rel", "title", "type" -> {
+                        if (seen.add(lowercase)) {
+                            switch (lowercase) {
+                                case "rel" -> builder.rel(values.get(0));
+                                case "title" -> builder.title(values.get(0));
+                                default -> builder.type(values.get(0));
+                            }
                         }
-                        break;
-                    case "title":
-                        for (String val : values) {
-                            builder.title(val);
-                        }
-
-                        break;
-                    case "type":
-                        for (String val : values) {
-                            builder.type(val);
-                        }
-
-                        break;
-                    default:
+                    }
+                    default -> {
                         for (String val : values) {
                             builder.param(entry.getKey(), val);
                         }
-
-                        break;
+                    }
                 }
             }
         }
@@ -137,15 +188,47 @@ final class LinkDelegate implements RuntimeDelegate.HeaderDelegate<Link> {
             return href;
         }
 
+        /**
+         * Whether a parameter name is a token (RFC 9110 5.6.2).
+         */
+        private static boolean isToken(String name) {
+            if (name.isEmpty()) {
+                return false;
+            }
+            for (int i = 0; i < name.length(); i++) {
+                char c = name.charAt(i);
+                if (!(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || "!#$%&'*+-.^_`|~".indexOf(c) > -1)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
         @SuppressWarnings("java:S3776")
         void parseAttribute(MultivaluedMap<String, String> attributes) {
-            int end = value.indexOf('=', curr);
-            if (end == -1 || end + 1 >= value.length()) {
+            int end = curr;
+            while (end < value.length() && "=;,".indexOf(value.charAt(end)) == -1) {
+                end++;
+            }
+            if (end >= value.length() || value.charAt(end) != '=') {
+                // RFC 8288 3: a parameter without a value
+                String name = value.substring(curr, end).trim();
+                if (!isToken(name)) {
+                    throw new IllegalArgumentException(PARSE_ERROR_MESSAGE + value);
+                }
+                attributes.add(name, "");
+                curr = end;
+                return;
+            }
+            if (end + 1 >= value.length()) {
                 throw new IllegalArgumentException(PARSE_ERROR_MESSAGE + value);
             }
-            String name = value.substring(curr, end);
-            name = name.trim();
+            String name = value.substring(curr, end).trim();
             curr = end + 1;
+            // RFC 8288 3: optional whitespace after the equals sign
+            while (curr < value.length() && (value.charAt(curr) == ' ' || value.charAt(curr) == '\t')) {
+                curr++;
+            }
             String val;
             if (curr >= value.length()) {
                 val = "";
@@ -156,12 +239,21 @@ final class LinkDelegate implements RuntimeDelegate.HeaderDelegate<Link> {
                         throw new IllegalArgumentException(PARSE_ERROR_MESSAGE + value);
                     }
                     curr++;
-                    end = value.indexOf('"', curr);
-                    if (end == -1) {
+                    // a quoted-string, whose quoted-pairs are unescaped (RFC 9110 5.6.4)
+                    StringBuilder buf = new StringBuilder();
+                    while (curr < value.length() && value.charAt(curr) != '"') {
+                        char c = value.charAt(curr);
+                        if (c == '\\' && curr + 1 < value.length()) {
+                            c = value.charAt(++curr);
+                        }
+                        buf.append(c);
+                        curr++;
+                    }
+                    if (curr >= value.length()) {
                         throw new IllegalArgumentException(PARSE_ERROR_MESSAGE + value);
                     }
-                    val = value.substring(curr, end);
-                    curr = end + 1;
+                    val = buf.toString();
+                    curr++;
                 } else {
                     StringBuilder buf = new StringBuilder();
                     while (curr < value.length()) {
@@ -172,7 +264,7 @@ final class LinkDelegate implements RuntimeDelegate.HeaderDelegate<Link> {
                         buf.append(value.charAt(curr));
                         curr++;
                     }
-                    val = buf.toString();
+                    val = buf.toString().trim();
                 }
             }
             attributes.add(name, val);

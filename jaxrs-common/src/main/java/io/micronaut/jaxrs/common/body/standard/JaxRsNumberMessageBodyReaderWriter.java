@@ -21,22 +21,23 @@ import io.micronaut.core.annotation.Order;
 import io.micronaut.core.order.Ordered;
 import io.micronaut.core.reflect.ReflectionUtils;
 import io.micronaut.jaxrs.common.JaxRsIOException;
+import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.ext.MessageBodyWriter;
+import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.io.UnsupportedEncodingException;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Type;
 import java.math.BigDecimal;
 import java.math.BigInteger;
-import java.nio.charset.StandardCharsets;
+import java.util.Set;
 
 /**
  * The read/write body for {@link Number}.
@@ -52,9 +53,13 @@ import java.nio.charset.StandardCharsets;
 @Internal
 final class JaxRsNumberMessageBodyReaderWriter<T extends Number> implements jakarta.ws.rs.ext.MessageBodyReader<T>, MessageBodyWriter<Number> {
 
+    // the numbers it reads and writes: not any subclass of Number, e.g. an AtomicInteger
+    private static final Set<Class<?>> SUPPORTED = Set.of(Byte.class, Short.class, Integer.class, Long.class, Float.class,
+        Double.class, BigDecimal.class, BigInteger.class);
+
     @Override
     public boolean isReadable(Class<?> type, Type genericType, Annotation[] annotations, jakarta.ws.rs.core.MediaType mediaType) {
-        return Number.class.isAssignableFrom(type) && jakarta.ws.rs.core.MediaType.TEXT_PLAIN_TYPE.isCompatible(mediaType);
+        return SUPPORTED.contains(type) && jakarta.ws.rs.core.MediaType.TEXT_PLAIN_TYPE.isCompatible(mediaType);
     }
 
     @Override
@@ -65,7 +70,12 @@ final class JaxRsNumberMessageBodyReaderWriter<T extends Number> implements jaka
     @Override
     public T readFrom(Class<T> type, Type genericType, Annotation[] annotations, jakarta.ws.rs.core.MediaType mediaType, MultivaluedMap<String, String> httpHeaders, InputStream entityStream) throws IOException, WebApplicationException {
         String text = JaxRsStringMessageBodyReaderWriter.readToString(entityStream, mediaType, true);
-        return (T) readNumber(type, text);
+        try {
+            return (T) readNumber(type, text);
+        } catch (NumberFormatException e) {
+            // a malformed number is a malformed entity, not a server failure
+            throw new BadRequestException("The entity is not a valid number", e);
+        }
     }
 
     private static <T extends Number> Number readNumber(Class<T> type, String text) {
@@ -74,7 +84,7 @@ final class JaxRsNumberMessageBodyReaderWriter<T extends Number> implements jaka
             return Byte.valueOf(text);
         }
         if (genType == Short.class) {
-            return Integer.valueOf(text);
+            return Short.valueOf(text);
         }
         if (genType == Integer.class) {
             return Integer.valueOf(text);
@@ -108,64 +118,11 @@ final class JaxRsNumberMessageBodyReaderWriter<T extends Number> implements jaka
         }
     }
 
-    private byte[] convertToBytes(Number number, jakarta.ws.rs.core.MediaType mediaType) {
-        String charset = mediaType.getParameters().getOrDefault(MediaType.CHARSET_PARAMETER, StandardCharsets.UTF_8.name());
-        if (number instanceof Byte) {
-            try {
-                return Byte.toString(number.byteValue()).getBytes(charset);
-            } catch (UnsupportedEncodingException e) {
-                return Byte.toString(number.byteValue()).getBytes();
-            }
+    private static byte[] convertToBytes(Number number, jakarta.ws.rs.core.@Nullable MediaType mediaType) {
+        if (!SUPPORTED.contains(number.getClass())) {
+            throw new IllegalStateException("Unsupported type: " + number.getClass());
         }
-        if (number instanceof Double) {
-            try {
-                return Double.toString(number.doubleValue()).getBytes(charset);
-            } catch (UnsupportedEncodingException e) {
-                return Double.toString(number.doubleValue()).getBytes();
-            }
-        }
-        if (number instanceof Float) {
-            try {
-                return Float.toString(number.floatValue()).getBytes(charset);
-            } catch (UnsupportedEncodingException e) {
-                return Float.toString(number.floatValue()).getBytes();
-            }
-        }
-        if (number instanceof Integer) {
-            try {
-                return Integer.toString(number.intValue()).getBytes(charset);
-            } catch (UnsupportedEncodingException e) {
-                return Integer.toString(number.intValue()).getBytes();
-            }
-        }
-        if (number instanceof Long) {
-            try {
-                return Long.toString(number.longValue()).getBytes(charset);
-            } catch (UnsupportedEncodingException e) {
-                return Long.toString(number.longValue()).getBytes();
-            }
-        }
-        if (number instanceof Short) {
-            try {
-                return Short.toString(number.shortValue()).getBytes(charset);
-            } catch (UnsupportedEncodingException e) {
-                return Short.toString(number.shortValue()).getBytes();
-            }
-        }
-        if (number instanceof BigDecimal) {
-            try {
-                return BigDecimal.class.cast(number).toString().getBytes(charset);
-            } catch (UnsupportedEncodingException e) {
-                return BigDecimal.class.cast(number).toString().getBytes();
-            }
-        }
-        if (number instanceof BigInteger) {
-            try {
-                return BigInteger.class.cast(number).toString().getBytes(charset);
-            } catch (UnsupportedEncodingException e) {
-                return BigInteger.class.cast(number).toString().getBytes();
-            }
-        }
-        throw new IllegalStateException("Unsupported type: " + number.getClass());
+        // the text of each supported type is its toString, in the charset of the media type, UTF-8 without one
+        return number.toString().getBytes(JaxRsStringMessageBodyReaderWriter.getCharset(mediaType));
     }
 }
