@@ -1,4 +1,8 @@
 repositories {
+    maven {
+        name = providers.gradleProperty('mavenCentralMirrorName').get()
+        url = uri(providers.gradleProperty('mavenCentralMirrorUrl').get())
+    }
     mavenCentral()
     maven {
         url("https://jakarta.oss.sonatype.org/content/groups/staging/")
