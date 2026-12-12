@@ -19,6 +19,7 @@ import io.micronaut.context.BeanRegistration;
 import io.micronaut.core.annotation.Internal;
 import org.jspecify.annotations.Nullable;
 import io.micronaut.core.type.Argument;
+import io.micronaut.http.HttpAttributes;
 import io.micronaut.http.HttpMethod;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
@@ -81,7 +82,7 @@ final class JaxRsFilters {
         this.requestFilters = new ArrayList<>(matching.getOrDefault(false, List.of()));
         JaxRsUtils.sortByPriority(this.preMatchingRequestFilters);
         JaxRsUtils.sortRegistrationsByPriority(this.requestFilters);
-        this.containerResponseFilters = containerResponseFilters;
+        this.containerResponseFilters = new ArrayList<>(containerResponseFilters);
         JaxRsUtils.sortRegistrationsByPriorityReversed(this.containerResponseFilters);
     }
 
@@ -108,7 +109,12 @@ final class JaxRsFilters {
         }
         if (body instanceof JaxRsMutableResponse jrs) {
             final MutableHttpResponse<?> jaxRsResponse = jrs.getResponse();
-            mutableHttpResponse.getAttributes().forEach(jaxRsResponse::setAttribute);
+            mutableHttpResponse.getAttributes().forEach((name, value) -> {
+                // the head body is the JAX-RS response itself, the entity of jaxRsResponse replaces it
+                if (!HttpAttributes.HEAD_BODY.toString().equals(name)) {
+                    jaxRsResponse.setAttribute(name, value);
+                }
+            });
             mutableHttpResponse.getHeaders().forEach((name, value) -> {
                 for (String val : value) {
                     jaxRsResponse.header(name, val);
