@@ -237,11 +237,15 @@ final class JaxRsSseCallbacks {
     }
 
     private void drainCallbacks() {
-        callbackThread = Thread.currentThread();
+        Thread current = Thread.currentThread();
+        callbackThread = current;
         try {
             drainCallbacksOnThisThread();
         } finally {
-            callbackThread = null;
+            // not the thread of a drain this one handed over to, see drainCallbacksOnThisThread
+            if (callbackThread == current) {
+                callbackThread = null;
+            }
         }
     }
 
@@ -256,6 +260,8 @@ final class JaxRsSseCallbacks {
                 } catch (Error e) {
                     // the callbacks dispatched after it still run, on another thread: the count
                     // would otherwise stay above zero and no callback would run again
+                    // released before the handover: the next drain owns the callbacks
+                    callbackThread = null;
                     if (pendingCallbacks.decrementAndGet() != 0) {
                         startDrain();
                     }

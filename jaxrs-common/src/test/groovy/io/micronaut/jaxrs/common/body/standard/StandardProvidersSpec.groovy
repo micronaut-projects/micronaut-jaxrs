@@ -85,6 +85,8 @@ class StandardProvidersSpec extends Specification {
         !stringReader.isReadable(MultivaluedMap, objects, NONE, form)
         objectReader.isReadable(MultivaluedMap, objects, NONE, form)
         !objectReader.isReadable(MultivaluedMap, strings, NONE, form)
+        !stringReader.isReadable(MultivaluedMap, new jakarta.ws.rs.core.GenericType<MultivaluedMap<Integer, String>>() {}.type, NONE, form)
+        !objectReader.isReadable(MultivaluedMap, new jakarta.ws.rs.core.GenericType<MultivaluedMap<Integer, Object>>() {}.type, NONE, form)
         stringReader.isReadable(MultivaluedMap, MultivaluedMap, NONE, form)
         objectReader.isReadable(MultivaluedMap, MultivaluedMap, NONE, form)
     }

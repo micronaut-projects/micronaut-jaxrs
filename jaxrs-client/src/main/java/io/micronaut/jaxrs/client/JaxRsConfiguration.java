@@ -105,7 +105,9 @@ final class JaxRsConfiguration implements Configuration {
      *
      * @return The copy
      */
-    JaxRsConfiguration copy() {
+    synchronized JaxRsConfiguration copy() {
+        // under the lock of the registrations: not between the registration of a feature and the
+        // components and properties its configure adds
         return new JaxRsConfiguration(properties, components, enabledFeatures, providers.tables(), entityIO.handlerRegistry());
     }
 

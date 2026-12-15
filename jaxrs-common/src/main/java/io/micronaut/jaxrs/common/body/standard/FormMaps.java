@@ -66,14 +66,15 @@ final class FormMaps {
     /**
      * @param genericType The generic type of a form map, {@code null} or the raw class if unknown
      * @param valueType   The type of the values a reader reads
-     * @return Whether the values of the map are of the type: any for a raw map
+     * @return Whether the keys of the map are strings and its values of the type: any for a raw map
      */
     static boolean hasValues(@Nullable Type genericType, Class<?> valueType) {
         if (genericType == null || genericType instanceof Class<?>) {
             return true;
         }
         Argument<?>[] parameters = JaxRsReflection.get().argument(genericType).getTypeParameters();
-        return parameters.length != 2 || parameters[1].getType() == valueType;
+        // the keys of a form are strings
+        return parameters.length != 2 || parameters[0].getType() == String.class && parameters[1].getType() == valueType;
     }
 
     /**
