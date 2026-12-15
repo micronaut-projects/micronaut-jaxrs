@@ -7,13 +7,16 @@ import jakarta.ws.rs.core.Feature;
 import jakarta.ws.rs.core.Response;
 import org.junit.jupiter.api.Test;
 
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -55,17 +58,33 @@ class JaxRsClientReviewTest {
 
     @Test
     void aCallbackAfterAnErrorStillKnowsItRunsOnTheCallbackThread() throws Exception {
-        JaxRsSseCallbacks callbacks = new JaxRsSseCallbacks(task -> Thread.ofVirtual().start(task));
+        // the drains are run by the test: both callbacks are queued before the first one runs
+        BlockingQueue<Runnable> drains = new LinkedBlockingQueue<>();
+        JaxRsSseCallbacks callbacks = new JaxRsSseCallbacks(drains::add);
         CompletableFuture<Long> waited = new CompletableFuture<>();
+        AtomicReference<Thread> failingDrain = new AtomicReference<>();
         callbacks.dispatch(() -> {
             throw new AssertionError("a failing callback");
         });
         callbacks.dispatch(() -> {
-            // a callback closing its source does not wait for itself
+            try {
+                // the failing drain has exited, and cleaned up, before this callback closes its source
+                failingDrain.get().join();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
             long start = System.nanoTime();
             callbacks.awaitProcessed(5, TimeUnit.SECONDS);
             waited.complete(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start));
         });
+        Thread first = new Thread(drains.take());
+        failingDrain.set(first);
+        first.setUncaughtExceptionHandler((t, e) -> { });
+        first.start();
+        // the replacement drain the failing one handed over to
+        Runnable replacement = drains.poll(10, TimeUnit.SECONDS);
+        assertNotNull(replacement);
+        new Thread(replacement).start();
         assertTrue(waited.get(10, TimeUnit.SECONDS) < 4000);
     }
 
@@ -86,13 +105,21 @@ class JaxRsClientReviewTest {
             context.register(filter);
             return true;
         };
-        Thread registering = Thread.ofVirtual().start(() -> configuration.register(feature));
+        Thread registering = new Thread(() -> configuration.register(feature));
+        registering.start();
         assertTrue(configuring.await(10, TimeUnit.SECONDS));
-        CompletableFuture<JaxRsConfiguration> copied = CompletableFuture.supplyAsync(configuration::copy);
-        Thread.sleep(100);
+        AtomicReference<JaxRsConfiguration> copied = new AtomicReference<>();
+        Thread copying = new Thread(() -> copied.set(configuration.copy()));
+        copying.start();
+        // the copy is blocked on the configuration, or done, before the feature completes
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (copying.getState() != Thread.State.BLOCKED && copying.isAlive() && System.nanoTime() < deadline) {
+            Thread.sleep(1);
+        }
         release.countDown();
         registering.join();
-        JaxRsConfiguration copy = copied.get(10, TimeUnit.SECONDS);
+        copying.join(10_000);
+        JaxRsConfiguration copy = copied.get();
         assertTrue(copy.isEnabled(feature));
         assertTrue(copy.isRegistered(filter));
         assertEquals("on", copy.getProperty("feature"));

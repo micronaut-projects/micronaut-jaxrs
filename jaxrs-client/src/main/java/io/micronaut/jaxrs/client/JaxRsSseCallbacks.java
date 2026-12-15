@@ -32,6 +32,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 /**
@@ -57,7 +58,9 @@ final class JaxRsSseCallbacks {
     // completed once the callbacks dispatched before the end of the processing ran
     private final CompletableFuture<@Nullable Void> processed = new CompletableFuture<>();
     // the thread running the callbacks, which close cannot wait for
-    private volatile @Nullable Thread callbackThread;
+    // the thread running the callbacks: only cleared by that thread, with a compare-and-set, so a
+    // drain that ends does not clear the marker of the next one
+    private final AtomicReference<@Nullable Thread> callbackThread = new AtomicReference<>();
     // whether onComplete or onError was invoked: the processing ended
     private final AtomicBoolean ended = new AtomicBoolean();
 
@@ -97,7 +100,7 @@ final class JaxRsSseCallbacks {
      * @return Whether the processing completed
      */
     boolean awaitProcessed(long timeout, TimeUnit unit) {
-        if (callbackThread == Thread.currentThread()) {
+        if (callbackThread.get() == Thread.currentThread()) {
             // closed by a consumer: its callbacks run after it returns
             return processed.isDone();
         }
@@ -238,14 +241,12 @@ final class JaxRsSseCallbacks {
 
     private void drainCallbacks() {
         Thread current = Thread.currentThread();
-        callbackThread = current;
+        callbackThread.set(current);
         try {
             drainCallbacksOnThisThread();
         } finally {
             // not the thread of a drain this one handed over to, see drainCallbacksOnThisThread
-            if (callbackThread == current) {
-                callbackThread = null;
-            }
+            callbackThread.compareAndSet(current, null);
         }
     }
 
@@ -261,7 +262,7 @@ final class JaxRsSseCallbacks {
                     // the callbacks dispatched after it still run, on another thread: the count
                     // would otherwise stay above zero and no callback would run again
                     // released before the handover: the next drain owns the callbacks
-                    callbackThread = null;
+                    callbackThread.compareAndSet(Thread.currentThread(), null);
                     if (pendingCallbacks.decrementAndGet() != 0) {
                         startDrain();
                     }
