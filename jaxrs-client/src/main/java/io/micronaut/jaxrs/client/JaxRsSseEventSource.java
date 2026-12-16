@@ -40,6 +40,7 @@ import jakarta.ws.rs.client.ResponseProcessingException;
 import jakarta.ws.rs.core.Response;
 import io.micronaut.jaxrs.common.DateHeaderDelegate;
 import jakarta.ws.rs.sse.InboundSseEvent;
+import jakarta.ws.rs.sse.SseEvent;
 import jakarta.ws.rs.sse.SseEventSource;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -79,6 +80,7 @@ import java.util.function.Consumer;
 final class JaxRsSseEventSource implements SseEventSource {
 
     private static final Logger LOG = LoggerFactory.getLogger(JaxRsSseEventSource.class);
+    private static final String ON_EVENT = "onEvent";
 
     /**
      * Closing the events of a connection disconnects at once, which the server sees, instead of
@@ -129,12 +131,12 @@ final class JaxRsSseEventSource implements SseEventSource {
 
     @Override
     public void register(Consumer<InboundSseEvent> onEvent) {
-        callbacks.onEvent(requireNonNull("onEvent", onEvent));
+        callbacks.onEvent(requireNonNull(ON_EVENT, onEvent));
     }
 
     @Override
     public void register(Consumer<InboundSseEvent> onEvent, Consumer<Throwable> onError) {
-        requireNonNull("onEvent", onEvent);
+        requireNonNull(ON_EVENT, onEvent);
         requireNonNull("onError", onError);
         register(onEvent);
         callbacks.onError(onError);
@@ -142,7 +144,7 @@ final class JaxRsSseEventSource implements SseEventSource {
 
     @Override
     public void register(Consumer<InboundSseEvent> onEvent, Consumer<Throwable> onError, Runnable onComplete) {
-        requireNonNull("onEvent", onEvent);
+        requireNonNull(ON_EVENT, onEvent);
         requireNonNull("onError", onError);
         requireNonNull("onComplete", onComplete);
         register(onEvent, onError);
@@ -547,7 +549,7 @@ final class JaxRsSseEventSource implements SseEventSource {
      * @return The event the consumers receive: the state of the stream follows its id and retry for a reconnect
      */
     private InboundSseEvent inbound(Event<String> event) {
-        long delay = InboundSseEvent.RECONNECT_NOT_SET;
+        long delay = SseEvent.RECONNECT_NOT_SET;
         Duration retry = event.getRetry();
         if (retry != null) {
             delay = retry.toMillis();

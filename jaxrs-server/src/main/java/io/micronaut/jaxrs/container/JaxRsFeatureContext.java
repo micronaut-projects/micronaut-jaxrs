@@ -125,8 +125,8 @@ final class JaxRsFeatureContext implements FeatureContext {
      */
     private boolean rejected(Class<?> componentClass) {
         boolean registered = global
-            ? features.registeredClasses.contains(componentClass) || features.registrations.containsKey(componentClass)
-                || features.registeredInstances.stream().anyMatch(i -> i.getClass() == componentClass)
+            ? features.classRegistrations.contains(componentClass) || features.registrations.containsKey(componentClass)
+                || features.instanceRegistrations.stream().anyMatch(i -> i.getClass() == componentClass)
                 // a class or an instance of the application, or a class that is discovered
                 || features.context.getBean(Configuration.class).isRegistered(componentClass)
             : !classes.add(componentClass);
@@ -211,7 +211,7 @@ final class JaxRsFeatureContext implements FeatureContext {
      * e.g. a feature that is a filter too, which is processed for each one (Configurable).
      */
     private static boolean isOtherProvider(Class<?> componentClass, @Nullable Set<Class<?>> contracts) {
-        for (Class<?> contract : JaxRsFeatures.CONTRACTS) {
+        for (Class<?> contract : JaxRsFeatures.PROVIDER_CONTRACTS) {
             if (contract != Feature.class && contract.isAssignableFrom(componentClass)
                 && (contracts == null || contracts.contains(contract))) {
                 return true;
@@ -221,11 +221,11 @@ final class JaxRsFeatureContext implements FeatureContext {
     }
 
     private void registerClass(Class<?> componentClass, @Nullable Set<Class<?>> contracts) {
-        features.registeredClasses.add(componentClass);
+        features.classRegistrations.add(componentClass);
         if (isFeature(componentClass, contracts) && JaxRsUtils.isServerProvider(features.annotationMetadata(componentClass))) {
             // a feature registered by another one is configured too, unless constrained to the client (@ConstrainedTo)
             Feature feature = (Feature) features.instance(componentClass);
-            features.registeredInstances.add(feature);
+            features.instanceRegistrations.add(feature);
             if (feature.configure(this)) {
                 features.enabledFeatures.add(feature);
             }
@@ -240,7 +240,7 @@ final class JaxRsFeatureContext implements FeatureContext {
     }
 
     private void registerInstance(Object component, @Nullable Set<Class<?>> contracts) {
-        features.registeredInstances.add(component);
+        features.instanceRegistrations.add(component);
         if (component instanceof Feature feature && isFeature(component.getClass(), contracts)
             && features.isServerComponent(feature) && feature.configure(this)) {
             // unless constrained to the client (@ConstrainedTo)
@@ -411,7 +411,7 @@ final class JaxRsFeatureContext implements FeatureContext {
                 if (instance.getClass() == componentClass) {
                     Set<Class<?>> registered = local.contracts.get(instance);
                     Collection<Class<?>> contracts = registered != null ? registered
-                        : JaxRsFeatures.CONTRACTS.stream().filter(contract -> contract.isInstance(instance)).toList();
+                        : JaxRsFeatures.PROVIDER_CONTRACTS.stream().filter(contract -> contract.isInstance(instance)).toList();
                     Map<Class<?>, Integer> byContract = new LinkedHashMap<>();
                     for (Class<?> contract : contracts) {
                         byContract.put(contract, JaxRsFeatures.Components.priority(local.priorities, local.defaultPriorities, instance, contract));

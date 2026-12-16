@@ -81,8 +81,8 @@ final class JaxRsBoundProviders {
      * @param <C>     The type of the chain
      * @return The chain
      */
-    @SuppressWarnings({"unchecked", "NullAway"}) // the chain of the builder, which may be null
-    <P, C> C chain(int kind, List<P> source, Supplier<C> builder) {
+    @SuppressWarnings("unchecked")
+    <P, C> @Nullable C chain(int kind, List<P> source, Supplier<@Nullable C> builder) {
         Chain chain = chains.get(kind);
         if (chain == null) {
             Chain built = new Chain(source, builder.get());

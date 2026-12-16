@@ -288,6 +288,7 @@ final class JaxRsBeanValidation implements JaxRsResourceValidation {
         return introspection.orElseGet(() -> (BeanIntrospection<Object>) JaxRsReflection.get().introspection(type));
     }
 
+    @SuppressWarnings("java:S6218") // never compared: the identity of its arrays is enough
     private record ResourcePlan(@Nullable BeanIntrospection<Object> introspection, Class<?>[] groups) {
     }
 
@@ -305,6 +306,7 @@ final class JaxRsBeanValidation implements JaxRsResourceValidation {
      * @param async          The method whose return value is the value of the stage it returns, {@code null} if it is not validated
      * @param groups         The groups
      */
+    @SuppressWarnings("java:S6218") // never compared: the identity of its arrays is enough
     private record MethodPlan(ExecutableMethod<Object, Object> method, boolean parameters, BeanParameter[] beanParameters,
                               boolean returnValue, boolean responseEntity, @Nullable ExecutableMethod<Object, Object> async,
                               Class<?>[] groups) {

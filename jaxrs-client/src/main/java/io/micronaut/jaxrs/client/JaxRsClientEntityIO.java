@@ -100,7 +100,7 @@ final class JaxRsClientEntityIO {
 
             @Override
             public <T> @Nullable T readEntity(HttpMessage<?> message, Argument<T> entityType) {
-                Providers previous = JaxRsCurrentProviders.set(providers);
+                Providers previous = providers.setCurrent();
                 try {
                     return readEntityOfConfiguration(message, entityType);
                 } catch (JaxRsIOException e) {
@@ -127,7 +127,7 @@ final class JaxRsClientEntityIO {
                 // the stream with the annotations requested, which select its reader
                 Argument<InputStream> streamType = entityType.getType() == InputStream.class
                     ? (Argument<InputStream>) entityType : Argument.of(InputStream.class);
-                Providers previous = JaxRsCurrentProviders.set(providers);
+                Providers previous = providers.setCurrent();
                 try {
                     MediaType mediaType = message.getContentType().orElse(MediaType.APPLICATION_OCTET_STREAM_TYPE);
                     HttpHeaders headers = message.getHeaders();
@@ -214,7 +214,7 @@ final class JaxRsClientEntityIO {
         if (body == null) {
             return;
         }
-        Providers previous = JaxRsCurrentProviders.set(providers);
+        Providers previous = providers.setCurrent();
         try {
             writeBodyOfConfiguration(mutableHttpMessage, bodyArgument, body, false, new LinkedHashMap<>(), List.of(), null);
         } finally {
@@ -243,7 +243,7 @@ final class JaxRsClientEntityIO {
         if (body == null) {
             return;
         }
-        Providers previous = JaxRsCurrentProviders.set(providers);
+        Providers previous = providers.setCurrent();
         try {
             writeBodyOfConfiguration(mutableHttpMessage, bodyArgument, body, bytes, properties, providers.getWriterInterceptors(), upload);
         } finally {
@@ -265,53 +265,55 @@ final class JaxRsClientEntityIO {
             return;
         }
         // in memory, unless the entity is larger than the client buffers: then it is sent as it is written
-        var outputStream = new SpillingOutputStream(mutableHttpMessage, upload);
-        io.micronaut.http.MediaType mediaType = mutableHttpMessage.getContentType().orElse(MediaType.ALL_TYPE);
+        // closing it has no effect: what it wrote is the body, or was sent by the streamed upload
+        try (var outputStream = new SpillingOutputStream(mutableHttpMessage, upload)) {
+            io.micronaut.http.MediaType mediaType = mutableHttpMessage.getContentType().orElse(MediaType.ALL_TYPE);
 
-        final AtomicBoolean written = new AtomicBoolean(false);
-        if (writerInterceptors.isEmpty()) {
-            io.micronaut.http.body.MessageBodyWriter<T> writer = providers.findWriter(bodyArgument, mediaType);
-            if (writer == null && (bytes || mutableHttpMessage instanceof MutableHttpRequest<?>)) {
-                // a request is sent as bytes: the entity no JAX-RS writer writes is written by the HTTP client
-                writer = findClientWriter(bodyArgument, mediaType);
-                mediaType = clientMediaType(mediaType);
-                if (writer != null && mutableHttpMessage.getContentType().isEmpty()) {
-                    // the media type the HTTP client writes the entity with
-                    mutableHttpMessage.getHeaders().contentType(mediaType);
-                }
-            }
-            if (writer != null) {
-                writer.writeTo(bodyArgument, mediaType, body, mutableHttpMessage.getHeaders(), outputStream);
-                written.set(true);
-            }
-        } else {
-            new JaxRsInterceptedWrite<T, JaxRsWriterInterceptorContextState.ClassicState>(writerInterceptors, metadata -> true) {
-
-                @Override
-                protected void writeToAfterInterception(Argument<Object> argument, MediaType mediaType, JaxRsWriterInterceptorContextState.ClassicState state) {
-                    io.micronaut.http.body.MessageBodyWriter<Object> writer = providers.findWriter(argument, mediaType);
-                    MediaType writtenType = mediaType;
-                    if (writer == null) {
-                        writer = findClientWriter(argument, mediaType);
-                        writtenType = clientMediaType(mediaType);
+            final AtomicBoolean written = new AtomicBoolean(false);
+            if (writerInterceptors.isEmpty()) {
+                io.micronaut.http.body.MessageBodyWriter<T> writer = providers.findWriter(bodyArgument, mediaType);
+                if (writer == null && (bytes || mutableHttpMessage instanceof MutableHttpRequest<?>)) {
+                    // a request is sent as bytes: the entity no JAX-RS writer writes is written by the HTTP client
+                    writer = findClientWriter(bodyArgument, mediaType);
+                    mediaType = clientMediaType(mediaType);
+                    if (writer != null && mutableHttpMessage.getContentType().isEmpty()) {
+                        // the media type the HTTP client writes the entity with
+                        mutableHttpMessage.getHeaders().contentType(mediaType);
                     }
-                    if (writer == null) {
-                        // proceeding reached the writers: none writes the entity
-                        throw new IllegalStateException("Unknown entity type " + argument.getType());
-                    }
-                    writer.writeTo(argument, writtenType, state.getEntity(), mutableHttpMessage.getHeaders(), state.getOutputStream());
                 }
+                if (writer != null) {
+                    writer.writeTo(bodyArgument, mediaType, body, mutableHttpMessage.getHeaders(), outputStream);
+                    written.set(true);
+                }
+            } else {
+                new JaxRsInterceptedWrite<T, JaxRsWriterInterceptorContextState.ClassicState>(writerInterceptors, metadata -> true) {
 
-            }.intercept(bodyArgument, mediaType, new JaxRsWriterInterceptorContextState.ClassicState(mutableHttpMessage.getHeaders(), body, outputStream), properties);
-        }
+                    @Override
+                    protected void writeToAfterInterception(Argument<Object> argument, MediaType mediaType, JaxRsWriterInterceptorContextState.ClassicState state) {
+                        io.micronaut.http.body.MessageBodyWriter<Object> writer = providers.findWriter(argument, mediaType);
+                        MediaType writtenType = mediaType;
+                        if (writer == null) {
+                            writer = findClientWriter(argument, mediaType);
+                            writtenType = clientMediaType(mediaType);
+                        }
+                        if (writer == null) {
+                            // proceeding reached the writers: none writes the entity
+                            throw new IllegalStateException("Unknown entity type " + argument.getType());
+                        }
+                        writer.writeTo(argument, writtenType, state.getEntity(), mutableHttpMessage.getHeaders(), state.getOutputStream());
+                    }
 
-        if (written.get() || !writerInterceptors.isEmpty()) {
-            // what the writer wrote, or the interceptors, which may write the entity without proceeding
-            if (!outputStream.spilled()) {
-                mutableHttpMessage.body(outputStream.toByteArray());
+                }.intercept(bodyArgument, mediaType, new JaxRsWriterInterceptorContextState.ClassicState(mutableHttpMessage.getHeaders(), body, outputStream), properties);
             }
-        } else {
-            mutableHttpMessage.body(body);
+
+            if (written.get() || !writerInterceptors.isEmpty()) {
+                // what the writer wrote, or the interceptors, which may write the entity without proceeding
+                if (!outputStream.spilled()) {
+                    mutableHttpMessage.body(outputStream.toByteArray());
+                }
+            } else {
+                mutableHttpMessage.body(body);
+            }
         }
     }
 
@@ -395,6 +397,12 @@ final class JaxRsClientEntityIO {
             if (written != null) {
                 written.write(b, off, len);
             }
+        }
+
+        @Override
+        public void close() {
+            // nothing to release: the buffer is the body, and the streamed upload completes the
+            // stream it spilled to once the entity is written
         }
 
         @Override

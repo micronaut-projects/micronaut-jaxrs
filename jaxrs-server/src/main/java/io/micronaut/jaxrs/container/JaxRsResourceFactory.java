@@ -213,6 +213,7 @@ final class JaxRsResourceFactory {
      * @param <T>     The type
      * @return The bean
      */
+    @SuppressWarnings("java:S2095") // closed once the response is done, see #destroyWhenDone
     <T> T ownedBean(HttpRequest<?> request, Class<T> type) {
         BeanDefinition<T> definition = beanContext.getBeanDefinition(type);
         if (!isDependent(definition)) {
@@ -677,6 +678,7 @@ final class JaxRsResourceFactory {
      * @param encodedForm        Whether it reads an {@code @Encoded} form field, which needs the raw values of the form
      * @param <T>                The type
      */
+    @SuppressWarnings("java:S6218") // never compared: the identity of its arrays is enough
     record RequestType<T>(Class<T> type, boolean bean, boolean scoped, @Nullable BeanIntrospection<T> introspection,
                                JaxRsParameterBinding.@Nullable ValueReader[] constructorReaders, int[] requestIndexes, String[] requestNames,
                                   List<Member<T>> members, boolean usesForm, boolean encodedForm) {

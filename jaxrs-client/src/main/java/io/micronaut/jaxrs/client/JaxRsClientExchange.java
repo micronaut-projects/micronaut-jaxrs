@@ -242,8 +242,8 @@ final class JaxRsClientExchange {
             });
             var _ = elements.next().whenComplete((first, error) -> {
                 if (future.isCancelled()) {
-                    // released on cancellation
-                    if (first != null) {
+                    // released on cancellation: without an error, the first element was read
+                    if (error == null) {
                         first.ifPresent(ReadBuffer::close);
                     }
                 } else if (error != null) {
@@ -302,7 +302,8 @@ final class JaxRsClientExchange {
      * The result of an invocation: the response, filtered by the response filters, or its entity,
      * or the exception of its status when it is not successful (JAX-RS, {@code SyncInvoker}).
      */
-    @SuppressWarnings({"unchecked", "NullAway"}) // a response may have no entity
+    // a response may have no entity: the invocation returns null then (JAX-RS, SyncInvoker)
+    @SuppressWarnings({"unchecked", "NullAway", "java:S2637"})
     <T> T result(Exchanged exchanged, Argument<T> type) {
         // the response the filters see, which a failure of their processing carries
         Response response = filterable(exchanged.response(), exchanged.requestContext());

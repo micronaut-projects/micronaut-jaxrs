@@ -482,6 +482,7 @@ public final class ReflectiveJaxRsReflection implements JaxRsReflection {
      * @param annotations The annotations, never handed out
      * @param metadata    The metadata
      */
+    @SuppressWarnings("java:S6218") // never compared: the identity of its arrays is enough
     private record InheritedAnnotations(Annotation[] annotations, AnnotationMetadata metadata) {
     }
 

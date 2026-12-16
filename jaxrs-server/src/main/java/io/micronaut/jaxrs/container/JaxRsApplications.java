@@ -203,8 +203,9 @@ final class JaxRsApplications implements ApplicationEventListener<StartupEvent> 
             return s;
         }
         JaxRsRouteResource resource = JaxRsRouteResource.of(RouteAttributes.getRouteInfo(request).orElse(null));
-        if (resource != null && resource.scope() != null) {
-            return resource.scope();
+        JaxRsApplicationScope scope = resource == null ? null : resource.scope();
+        if (scope != null) {
+            return scope;
         }
         JaxRsApplicationScope located = request.getAttribute(JaxRsApplicationScope.ATTRIBUTE, JaxRsApplicationScope.class).orElse(null);
         return located != null ? located : forPath(request.getPath());

@@ -86,6 +86,7 @@ public final class JaxRsJsonpMessageBodyReaderWriter implements MessageBodyReade
         InputStream in = new BufferedInputStream(entityStream) {
             @Override
             public void close() {
+                // the entity stream is closed by its owner, not by the parser
             }
         };
         in.mark(1);

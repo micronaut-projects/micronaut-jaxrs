@@ -169,6 +169,7 @@ final class GenericSignatures {
      * @param raw           The raw type
      * @param typeArguments The type arguments
      */
+    @SuppressWarnings("java:S6218") // never compared: the identity of its arrays is enough
     private record Bound(Class<?> raw, Type[] typeArguments) implements Type {
     }
 }

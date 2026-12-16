@@ -64,7 +64,7 @@ final class JaxRsApplicationFactory {
     // the named application, over the other Application beans and the default JaxRsApplication
     @Primary
     @Requires(property = APPLICATION)
-    Application application(@Property(name = APPLICATION) String className, BeanContext beanContext) {
+    Application configuredApplication(@Property(name = APPLICATION) String className, BeanContext beanContext) {
         Class<?> type = ClassUtils.forName(className, beanContext.getClassLoader())
             .orElseThrow(() -> new ConfigurationException("The Application class " + className + " of " + APPLICATION + " is not found"));
         if (!Application.class.isAssignableFrom(type)) {

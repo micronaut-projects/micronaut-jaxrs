@@ -81,7 +81,7 @@ import java.util.function.Predicate;
 public final class JaxRsFeatures implements JaxRsRouteInterceptors {
 
     // the contracts of the providers of the server, see Configuration#getContracts
-    static final List<Class<?>> CONTRACTS = List.of(
+    static final List<Class<?>> PROVIDER_CONTRACTS = List.of(
         ContainerRequestFilter.class, ContainerResponseFilter.class, ReaderInterceptor.class, WriterInterceptor.class,
         jakarta.ws.rs.ext.MessageBodyReader.class, jakarta.ws.rs.ext.MessageBodyWriter.class,
         jakarta.ws.rs.ext.ExceptionMapper.class, jakarta.ws.rs.ext.ContextResolver.class,
@@ -95,14 +95,14 @@ public final class JaxRsFeatures implements JaxRsRouteInterceptors {
 
     // the global registrations, which the JaxRsFeatureContext of the features changes
     final ApplicationContext context;
-    final Set<Class<?>> registeredClasses = ConcurrentHashMap.newKeySet();
-    final Set<Object> registeredInstances = ConcurrentHashMap.newKeySet();
+    final Set<Class<?>> classRegistrations = ConcurrentHashMap.newKeySet();
+    final Set<Object> instanceRegistrations = ConcurrentHashMap.newKeySet();
     // the features whose configure returned true, see Configuration#isEnabled
     final Set<Feature> enabledFeatures = ConcurrentHashMap.newKeySet();
     // the contracts and priorities of the components the features registered globally, by class
     final Map<Class<?>, Registration> registrations = new ConcurrentHashMap<>();
     // the features and dynamic features of the service loader, registered whether they are enabled or not
-    final Set<Object> serviceLoaded = ConcurrentHashMap.newKeySet();
+    final Set<Object> serviceLoadedFeatures = ConcurrentHashMap.newKeySet();
     // the properties the features set, see Configuration#getProperty
     final Map<String, Object> properties = new ConcurrentHashMap<>();
     // the properties of the application the features removed
@@ -139,7 +139,7 @@ public final class JaxRsFeatures implements JaxRsRouteInterceptors {
             .filter(this::isServerComponent)
             .toList());
         // not the ones constrained to the client
-        serviceLoaded.removeIf(loaded -> !this.features.contains(loaded) && !this.dynamicFeatures.contains(loaded));
+        serviceLoadedFeatures.removeIf(loaded -> !this.features.contains(loaded) && !this.dynamicFeatures.contains(loaded));
     }
 
     /**
@@ -153,7 +153,7 @@ public final class JaxRsFeatures implements JaxRsRouteInterceptors {
         for (Feature feature : features) {
             JaxRsFeatureContext featureContext = new JaxRsFeatureContext(this, true);
             if (feature.configure(featureContext)) {
-                registeredInstances.add(feature);
+                instanceRegistrations.add(feature);
                 enabledFeatures.add(feature);
             }
         }
@@ -164,13 +164,13 @@ public final class JaxRsFeatures implements JaxRsRouteInterceptors {
         Set<Class<?>> known = new HashSet<>();
         dynamicFeatures.forEach(feature -> known.add(feature.getClass()));
         List<DynamicFeature> registered = new ArrayList<>();
-        for (Object instance : registeredInstances) {
+        for (Object instance : instanceRegistrations) {
             if (instance instanceof DynamicFeature feature && isRegisteredFor(feature.getClass(), DynamicFeature.class)
                 && isServerComponent(feature) && known.add(feature.getClass())) {
                 registered.add(feature);
             }
         }
-        for (Class<?> componentClass : registeredClasses) {
+        for (Class<?> componentClass : classRegistrations) {
             if (DynamicFeature.class.isAssignableFrom(componentClass) && isRegisteredFor(componentClass, DynamicFeature.class)
                 && known.add(componentClass)
                 && JaxRsUtils.isServerProvider(annotationMetadata(componentClass))) {
@@ -192,7 +192,7 @@ public final class JaxRsFeatures implements JaxRsRouteInterceptors {
     /**
      * @return Whether the features are configured: the global registrations do not change then
      */
-    boolean isConfigured() {
+    boolean isComplete() {
         return complete;
     }
 
@@ -221,14 +221,14 @@ public final class JaxRsFeatures implements JaxRsRouteInterceptors {
      * @return The classes the features registered
      */
     Set<Class<?>> registeredClasses() {
-        return Collections.unmodifiableSet(registeredClasses);
+        return Collections.unmodifiableSet(classRegistrations);
     }
 
     /**
      * @return The instances the features registered, and the features that are enabled
      */
     Set<Object> registeredInstances() {
-        return Collections.unmodifiableSet(registeredInstances);
+        return Collections.unmodifiableSet(instanceRegistrations);
     }
 
     /**
@@ -236,7 +236,7 @@ public final class JaxRsFeatures implements JaxRsRouteInterceptors {
      * whether they are enabled or not (JAX-RS 4.1.2)
      */
     Set<Object> serviceLoaded() {
-        return Collections.unmodifiableSet(serviceLoaded);
+        return Collections.unmodifiableSet(serviceLoadedFeatures);
     }
 
     /**
@@ -244,15 +244,15 @@ public final class JaxRsFeatures implements JaxRsRouteInterceptors {
      * @return Whether a feature registered it
      */
     public boolean isRegistered(Class<?> componentClass) {
-        if (registeredClasses.contains(componentClass)) {
+        if (classRegistrations.contains(componentClass)) {
             return true;
         }
-        for (Object instance : registeredInstances) {
+        for (Object instance : instanceRegistrations) {
             if (instance.getClass() == componentClass) {
                 return true;
             }
         }
-        for (Object instance : serviceLoaded) {
+        for (Object instance : serviceLoadedFeatures) {
             if (instance.getClass() == componentClass) {
                 return true;
             }
@@ -266,7 +266,7 @@ public final class JaxRsFeatures implements JaxRsRouteInterceptors {
      * service loader
      */
     public boolean isRegistered(Object instance) {
-        return registeredInstances.contains(instance) || serviceLoaded.contains(instance);
+        return instanceRegistrations.contains(instance) || serviceLoadedFeatures.contains(instance);
     }
 
     /**
@@ -296,7 +296,7 @@ public final class JaxRsFeatures implements JaxRsRouteInterceptors {
         Collection<Class<?>> registered = registration.contracts();
         if (registered == null) {
             // registered for all of the contracts it implements, e.g. with a priority
-            registered = CONTRACTS.stream().filter(contract -> contract.isAssignableFrom(componentClass)).toList();
+            registered = PROVIDER_CONTRACTS.stream().filter(contract -> contract.isAssignableFrom(componentClass)).toList();
         }
         Map<Class<?>, Integer> contracts = new LinkedHashMap<>();
         for (Class<?> contract : registered) {
@@ -479,7 +479,7 @@ public final class JaxRsFeatures implements JaxRsRouteInterceptors {
                     // injected before it is configured, like an instance of the application
                     T injected = type.cast(injected(loaded));
                     instances.put(loaded.getClass(), injected);
-                    serviceLoaded.add(injected);
+                    serviceLoadedFeatures.add(injected);
                 }
             }
         }

@@ -127,7 +127,7 @@ final class JaxRsContextConfiguration implements Configuration, JaxRsProviderReg
 
     @Override
     public boolean isRegistered(Class<?> componentClass) {
-        if (features.get().isConfigured()) {
+        if (features.get().isComplete()) {
             return registered.computeIfAbsent(componentClass, this::registered);
         }
         return registered(componentClass);
@@ -175,7 +175,7 @@ final class JaxRsContextConfiguration implements Configuration, JaxRsProviderReg
 
     @Override
     public Map<Class<?>, Integer> getContracts(Class<?> componentClass) {
-        if (features.get().isConfigured()) {
+        if (features.get().isComplete()) {
             return contracts.computeIfAbsent(componentClass, this::contracts);
         }
         return contracts(componentClass);
@@ -193,7 +193,7 @@ final class JaxRsContextConfiguration implements Configuration, JaxRsProviderReg
             .orElseGet(() -> JaxRsRouteInterceptors.metadata(componentClass));
         int priority = JaxRsUtils.getPriorityOrder(metadata);
         Map<Class<?>, Integer> implemented = new LinkedHashMap<>();
-        for (Class<?> contract : JaxRsFeatures.CONTRACTS) {
+        for (Class<?> contract : JaxRsFeatures.PROVIDER_CONTRACTS) {
             if (contract.isAssignableFrom(componentClass)) {
                 implemented.put(contract, priority);
             }
@@ -240,7 +240,7 @@ final class JaxRsContextConfiguration implements Configuration, JaxRsProviderReg
         for (BeanDefinition<?> definition : context.getBeanDefinitions(Qualifiers.byStereotype(Path.class))) {
             classes.add(definition.getBeanType());
         }
-        for (Class<?> contract : JaxRsFeatures.CONTRACTS) {
+        for (Class<?> contract : JaxRsFeatures.PROVIDER_CONTRACTS) {
             for (BeanDefinition<?> definition : context.getBeanDefinitions(contract)) {
                 Class<?> type = definition.getBeanType();
                 if (!type.getName().startsWith("io.micronaut.") && JaxRsUtils.isServerProvider(definition.getAnnotationMetadata())) {

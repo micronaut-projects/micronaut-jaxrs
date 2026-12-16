@@ -74,6 +74,7 @@ public final class JaxRsDataSourceMessageBodyReaderWriter implements MessageBody
      * @param bytes       The entity
      * @param contentType Its media type
      */
+    @SuppressWarnings("java:S6218") // never compared: the identity of its arrays is enough
     private record EntityDataSource(byte[] bytes, String contentType) implements DataSource {
 
         @Override

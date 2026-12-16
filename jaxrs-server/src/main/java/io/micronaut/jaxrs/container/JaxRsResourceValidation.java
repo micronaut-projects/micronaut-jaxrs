@@ -36,10 +36,12 @@ interface JaxRsResourceValidation {
     JaxRsResourceValidation NONE = new JaxRsResourceValidation() {
         @Override
         public void validateResource(Object resource) {
+            // no validation
         }
 
         @Override
         public void validateParameters(Object resource, String name, Executable<?, ?> method, Argument<?> returnType, @Nullable Object[] arguments) {
+            // no validation
         }
 
         @Override

@@ -12,6 +12,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -60,13 +61,27 @@ class JaxRsClientReviewTest {
     void aCallbackAfterAnErrorStillKnowsItRunsOnTheCallbackThread() throws Exception {
         // the drains are run by the test: both callbacks are queued before the first one runs
         BlockingQueue<Runnable> drains = new LinkedBlockingQueue<>();
-        JaxRsSseCallbacks callbacks = new JaxRsSseCallbacks(drains::add);
+        CountDownLatch replacementRunning = new CountDownLatch(1);
+        AtomicInteger handovers = new AtomicInteger();
+        JaxRsSseCallbacks callbacks = new JaxRsSseCallbacks(task -> {
+            drains.add(task);
+            if (handovers.getAndIncrement() > 0) {
+                // the failing drain hands over and waits until the replacement runs the next
+                // callback: a marker it clears afterwards would be the replacement's
+                try {
+                    replacementRunning.await(10, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        });
         CompletableFuture<Long> waited = new CompletableFuture<>();
         AtomicReference<Thread> failingDrain = new AtomicReference<>();
         callbacks.dispatch(() -> {
             throw new AssertionError("a failing callback");
         });
         callbacks.dispatch(() -> {
+            replacementRunning.countDown();
             try {
                 // the failing drain has exited, and cleaned up, before this callback closes its source
                 failingDrain.get().join();

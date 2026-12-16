@@ -137,10 +137,10 @@ public final class JaxRsRouteSupport {
      * The body of a route with an entity: its bytes, {@code null} without a body. The route reads
      * the entity with the JAX-RS readers, see {@link #entity(HttpRequest, byte[], Argument)}.
      */
-    public static final Argument<byte[]> ENTITY = HttpRouteBuilder.nullableBody(Argument.of(byte[].class, rawEntityMetadata()));
+    public static final Argument<byte[]> ENTITY_ARGUMENT = HttpRouteBuilder.nullableBody(Argument.of(byte[].class, rawEntityMetadata()));
 
     /**
-     * The annotation that marks {@link #ENTITY}: its bytes are read by a Micronaut reader, not by
+     * The annotation that marks {@link #ENTITY_ARGUMENT}: its bytes are read by a Micronaut reader, not by
      * the JAX-RS readers of the application, see {@link JaxRsMessageBodyHandlerSelector}.
      */
     static final String RAW_ENTITY = "io.micronaut.jaxrs.container.RawEntity";
@@ -450,7 +450,7 @@ public final class JaxRsRouteSupport {
      */
     public CompletionStage<? extends HttpResponse<?>> entityAsync(HttpRequest<?> request, PathVariables pathVariables,
                                                                   AsyncRequestBody body, JaxRsAsyncHandler<byte[]> handler) {
-        return body.body(ENTITY).thenComposeAsync(entity -> call(handler, request, pathVariables, entity), propagating(request, executor(request)));
+        return body.body(ENTITY_ARGUMENT).thenComposeAsync(entity -> call(handler, request, pathVariables, entity), propagating(request, executor(request)));
     }
 
     /**
@@ -1470,6 +1470,7 @@ public final class JaxRsRouteSupport {
      * @param headers   The headers of the part
      * @param content   The content
      */
+    @SuppressWarnings("java:S6218") // never compared: the identity of its arrays is enough
     private record FormPart(@Nullable String fileName, jakarta.ws.rs.core.MediaType mediaType, MultivaluedMap<String, String> headers,
                             byte[] content) {
     }

@@ -148,6 +148,7 @@ final class JaxRsEntityPreparation {
      * @param entityAnnotations The annotations given with the entity, then the ones of the
      *                          resource method, {@code null} for none
      */
+    @SuppressWarnings("java:S6218") // never compared: the identity of its arrays is enough
     record Prepared(MutableHttpResponse<?> response, @Nullable Object body, Argument<?> bodyArgument,
                     Annotation @Nullable [] entityAnnotations) {
     }

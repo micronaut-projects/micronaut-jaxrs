@@ -1419,7 +1419,7 @@ final class JaxRsRuntimeRoutes implements HttpRoutes, ExecutableMethodProcessor<
 
         @Override
         public void handleEntity(Declaration route, Handler<L, byte[]> handler) {
-            spec(route).body(JaxRsRouteSupport.ENTITY).handle((BodyRequestHandler<byte[]>) (request, pathVariables, body) ->
+            spec(route).body(JaxRsRouteSupport.ENTITY_ARGUMENT).handle((BodyRequestHandler<byte[]>) (request, pathVariables, body) ->
                 handler.handle(request, pathVariables, target(pathVariables), body));
         }
 
@@ -1431,7 +1431,7 @@ final class JaxRsRuntimeRoutes implements HttpRoutes, ExecutableMethodProcessor<
 
         @Override
         public void handleEntityAsync(Declaration route, String executor, AsyncEntityHandler<L> handler) {
-            spec(route).executeOn(executor).body(JaxRsRouteSupport.ENTITY).handleAsync((AsyncBodyRequestHandler<byte[]>) (request, pathVariables, body) ->
+            spec(route).executeOn(executor).body(JaxRsRouteSupport.ENTITY_ARGUMENT).handleAsync((AsyncBodyRequestHandler<byte[]>) (request, pathVariables, body) ->
                 handler.handle(request, pathVariables, target(pathVariables), body));
         }
 
@@ -1515,6 +1515,7 @@ final class JaxRsRuntimeRoutes implements HttpRoutes, ExecutableMethodProcessor<
      * @param executable Calls it
      * @param <B>        The type of the instances it is called on
      */
+    @SuppressWarnings("java:S6218") // never compared: the identity of its arrays is enough
     private record JaxRsMethod<B>(String name, Argument<?>[] arguments, Argument<?> returnType, AnnotationMetadata metadata,
                                   Executable<B, ?> executable) {
     }
@@ -1541,6 +1542,7 @@ final class JaxRsRuntimeRoutes implements HttpRoutes, ExecutableMethodProcessor<
      * @param suspended  Whether it has a {@code @Suspended} asynchronous response
      * @param <B>        The type of the instances it is called on
      */
+    @SuppressWarnings("java:S6218") // never compared: the identity of its arrays is enough
     private record ResourceMethod<B>(JaxRsMethod<B> method, String httpMethod, RouteTemplate template, Reader[] readers, boolean form,
                                      boolean formEntity, boolean usesForm, boolean encodedForm, int entity, boolean async, boolean produces,
                                      boolean consumes, Converter converter, Completion completion, @Nullable Argument<?> responseType,

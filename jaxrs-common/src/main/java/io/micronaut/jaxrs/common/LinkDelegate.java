@@ -40,9 +40,11 @@ import java.util.Set;
 @Internal
 final class LinkDelegate implements RuntimeDelegate.HeaderDelegate<Link> {
 
+    private static final String VALUE = "value";
+
     @Override
     public Link fromString(String value) throws IllegalArgumentException {
-        ArgumentUtils.requireNonNull("value", value);
+        ArgumentUtils.requireNonNull(VALUE, value);
         Parser parser = new Parser(value, 0);
         parser.parse();
         if (parser.curr < value.length()) {
@@ -59,7 +61,7 @@ final class LinkDelegate implements RuntimeDelegate.HeaderDelegate<Link> {
      * @return The links
      */
     static List<Link> parseAll(String value) {
-        ArgumentUtils.requireNonNull("value", value);
+        ArgumentUtils.requireNonNull(VALUE, value);
         List<Link> links = new ArrayList<>();
         int start = 0;
         while (start < value.length()) {
@@ -75,7 +77,7 @@ final class LinkDelegate implements RuntimeDelegate.HeaderDelegate<Link> {
 
     @Override
     public String toString(Link value) throws IllegalArgumentException {
-        ArgumentUtils.requireNonNull("value", value);
+        ArgumentUtils.requireNonNull(VALUE, value);
         StringBuilder buf = new StringBuilder("<");
         buf.append(value.getUri().toString()).append(">");
 

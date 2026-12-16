@@ -67,13 +67,23 @@ public final class JaxRsResponseMetadata extends AbstractMap<String, List<Object
     }
 
     @Override
-    @SuppressWarnings("NullAway") // a MultivaluedMap takes a null key
-    public List<Object> get(@Nullable Object key) {
+    public @Nullable List<Object> get(@Nullable Object key) {
         String name = (String) key;
-        List<Object> values = objects.get(name);
         if (name == null) {
-            return values;
+            return objects.get(null);
         }
+        List<Object> values = sync(name);
+        return values == null ? null : new HeaderValues(name, values);
+    }
+
+    /**
+     * Read a header again from the response when it was changed or removed through it.
+     *
+     * @param name The name of the header
+     * @return The objects of the header, or {@code null} if it has none
+     */
+    private @Nullable List<Object> sync(String name) {
+        List<Object> values = objects.get(name);
         List<String> current = headers.getAll(name);
         if (values == null || !current.equals(written.get(name))) {
             if (current.isEmpty()) {
@@ -84,21 +94,21 @@ public final class JaxRsResponseMetadata extends AbstractMap<String, List<Object
                     written.remove(name);
                     return null;
                 }
-                return values == null ? null : new HeaderValues(name, values);
+                return values;
             }
             // changed through the response
             values = new ArrayList<>(current);
             objects.put(name, values);
             written.put(name, new ArrayList<>(current));
         }
-        return new HeaderValues(name, values);
+        return values;
     }
 
     @Override
     public boolean containsKey(@Nullable Object key) {
         if (key instanceof String name) {
             // forgets a header removed through the response
-            get(name);
+            sync(name);
         }
         return ((key == null || key instanceof String) && objects.containsKey(key))
             || (key instanceof String name && headers.contains(name));
@@ -203,7 +213,9 @@ public final class JaxRsResponseMetadata extends AbstractMap<String, List<Object
     private Set<@Nullable String> keys() {
         for (@Nullable String key : new ArrayList<>(objects.keySet())) {
             // forgets the headers removed through the response
-            get(key);
+            if (key != null) {
+                sync(key);
+            }
         }
         Set<@Nullable String> keys = new LinkedHashSet<>(headers.names());
         for (@Nullable String key : objects.keySet()) {
@@ -216,7 +228,9 @@ public final class JaxRsResponseMetadata extends AbstractMap<String, List<Object
     }
 
     private List<Object> values(@Nullable String key) {
-        get(key);
+        if (key != null) {
+            sync(key);
+        }
         return objects.computeIfAbsent(key, k -> new ArrayList<>());
     }
 

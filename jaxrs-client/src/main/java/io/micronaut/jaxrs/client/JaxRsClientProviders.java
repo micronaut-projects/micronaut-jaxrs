@@ -284,6 +284,15 @@ final class JaxRsClientProviders implements Providers {
     }
 
     /**
+     * Make these the providers of the current thread.
+     *
+     * @return The previous ones, to restore with {@link JaxRsCurrentProviders#restore(Providers)}
+     */
+    @Nullable Providers setCurrent() {
+        return JaxRsCurrentProviders.set(this);
+    }
+
+    /**
      * Make the providers of this configuration the current ones until the returned scope is
      * closed, e.g. while the filters run: a filter shared by the copies of a configuration is
      * injected with the configuration of the current invocation (JAX-RS 10.2.8).

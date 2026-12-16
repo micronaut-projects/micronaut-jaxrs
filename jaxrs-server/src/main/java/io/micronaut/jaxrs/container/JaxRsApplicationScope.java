@@ -291,7 +291,7 @@ final class JaxRsApplicationScope implements JaxRsLocalProviders {
             .singleton(true)
             .annotationMetadata(MutableAnnotationMetadata.of(generated == null
                 ? JaxRsRouteInterceptors.metadata(type) : generated.getAnnotationMetadata()));
-        for (Class<?> contract : JaxRsFeatures.CONTRACTS) {
+        for (Class<?> contract : JaxRsFeatures.PROVIDER_CONTRACTS) {
             if (!contract.isAssignableFrom(type)) {
                 continue;
             }

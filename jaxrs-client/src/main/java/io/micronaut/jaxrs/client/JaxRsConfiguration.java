@@ -86,6 +86,7 @@ final class JaxRsConfiguration implements Configuration {
     private final JaxRsClientProviders providers;
     private final JaxRsClientEntityIO entityIO;
 
+    @SuppressWarnings("java:S2637") // the constructor it delegates to initializes the properties
     public JaxRsConfiguration() {
         this(Collections.emptyMap(), List.of(), List.of(), null, null);
     }

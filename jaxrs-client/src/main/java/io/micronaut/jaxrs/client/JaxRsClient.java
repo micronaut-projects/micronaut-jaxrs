@@ -29,6 +29,7 @@ import javax.net.ssl.HostnameVerifier;
 import javax.net.ssl.SSLContext;
 import java.net.URI;
 import java.util.Objects;
+import java.util.Iterator;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -127,8 +128,10 @@ public final class JaxRsClient implements Client, JaxRsConfigurable<Client> {
     }
 
     private void closeEventSources() {
-        for (SseEventSource source : eventSources) {
-            eventSources.remove(source);
+        // a weakly consistent iterator of a concurrent set: removing through it is safe
+        for (Iterator<SseEventSource> iterator = eventSources.iterator(); iterator.hasNext(); ) {
+            SseEventSource source = iterator.next();
+            iterator.remove();
             source.close();
         }
     }

@@ -133,3 +133,10 @@ def testWithoutReflection = tasks.register("testWithoutReflection", Test) {
 tasks.named("check") {
     dependsOn(testWithoutReflection)
 }
+
+// the TCK harness, not code of the modules: not analysed by Sonar
+rootProject.pluginManager.withPlugin("org.sonarqube") {
+    sonar {
+        skipProject = true
+    }
+}

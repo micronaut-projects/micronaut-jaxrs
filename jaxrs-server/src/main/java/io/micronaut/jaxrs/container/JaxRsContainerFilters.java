@@ -55,6 +55,7 @@ import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -240,7 +241,9 @@ final class JaxRsContainerFilters {
     private <F> List<F> filters(JaxRsBoundProviders chains, int kind, List<BeanRegistration<F>> beans, List<F> dynamic,
                                 Class<F> contract, boolean reversed) {
         // built once for the resource method and its name bindings
-        return chains.chain(kind, beans, () -> filters(beans, dynamic, f -> chains.components().priority(f, contract), reversed));
+        List<F> chain = chains.chain(kind, beans, () -> filters(beans, dynamic, f -> chains.components().priority(f, contract), reversed));
+        // the builder never builds a null chain of filters
+        return Objects.requireNonNull(chain);
     }
 
     /**

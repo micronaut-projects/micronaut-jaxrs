@@ -79,7 +79,8 @@ public final class JaxRsContainerMessageBodyHandlerRegistry {
     // with several applications, the registry of the application of the current request
     private volatile @Nullable Supplier<JaxRsContainerMessageBodyHandlerRegistry> current;
     private volatile @Nullable Set<Class<?>> registeredClasses;
-    private volatile @Nullable Optional<JaxRsProviderRegistrations> providerRegistrations;
+    // the registrations of the providers, once looked up
+    private volatile @Nullable ResolvedRegistrations resolvedRegistrations;
     private final Map<HandlerKey<?>, io.micronaut.http.body.MessageBodyReader<?>> readers = new ConcurrentHashMap<>(10);
     private final Map<HandlerKey<?>, io.micronaut.http.body.MessageBodyWriter<?>> writers = new ConcurrentHashMap<>(10);
     // the metadata of the readers and of the writers, by bean definition
@@ -552,13 +553,22 @@ public final class JaxRsContainerMessageBodyHandlerRegistry {
      * {@code Configuration} beans are queried.
      */
     private @Nullable JaxRsProviderRegistrations providerRegistrations() {
-        Optional<JaxRsProviderRegistrations> registrations = providerRegistrations;
-        if (registrations == null) {
+        ResolvedRegistrations resolved = resolvedRegistrations;
+        if (resolved == null) {
             Supplier<@Nullable JaxRsProviderRegistrations> scoped = scopedRegistrations;
-            registrations = scoped != null ? Optional.ofNullable(scoped.get()) : beanLocator.findBean(JaxRsProviderRegistrations.class);
-            providerRegistrations = registrations;
+            resolved = new ResolvedRegistrations(scoped != null ? scoped.get() : beanLocator.findBean(JaxRsProviderRegistrations.class).orElse(null));
+            resolvedRegistrations = resolved;
         }
-        return registrations.orElse(null);
+        return resolved.registrations();
+    }
+
+    /**
+     * Whether a type is the data source of Jakarta Activation, an optional dependency: compared
+     * by its name rather than loaded.
+     */
+    @SuppressWarnings("java:S1872")
+    private static boolean isDataSource(Class<?> type) {
+        return type.getName().equals("jakarta.activation.DataSource");
     }
 
     /**
@@ -568,7 +578,7 @@ public final class JaxRsContainerMessageBodyHandlerRegistry {
     private static boolean isStandardType(Class<?> type) {
         return type == String.class || type == byte[].class || InputStream.class.isAssignableFrom(type)
             || java.io.Reader.class.isAssignableFrom(type) || java.io.File.class.isAssignableFrom(type)
-            || type.getName().equals("jakarta.activation.DataSource")
+            || isDataSource(type)
             || jakarta.ws.rs.core.StreamingOutput.class.isAssignableFrom(type);
     }
 
@@ -818,5 +828,13 @@ public final class JaxRsContainerMessageBodyHandlerRegistry {
      * @param <T>      The type it writes
      */
     private record WriterCandidate<T>(MessageBodyWriter<T> writer, JaxRsMessageBodyWriter<T> adapter, List<MediaType> produces) {
+    }
+
+    /**
+     * The registrations of the providers, looked up once.
+     *
+     * @param registrations The registrations, {@code null} if there are none
+     */
+    private record ResolvedRegistrations(@Nullable JaxRsProviderRegistrations registrations) {
     }
 }

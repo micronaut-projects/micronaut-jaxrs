@@ -54,6 +54,8 @@ final class JaxRsContextRequest implements Request {
      * {@link #selectVariant(List)}.
      */
     static final String VARY = JaxRsContextRequest.class.getName() + ".vary";
+    // the content coding of no encoding (RFC 9110, 12.5.3)
+    private static final String IDENTITY = "identity";
 
     // the request: the current one, or the one of the context of a filter, with the method a pre-matching filter replaced
     private final Supplier<HttpRequest<?>> requests;
@@ -89,7 +91,7 @@ final class JaxRsContextRequest implements Request {
         List<Weighted> encodings = weighted(headers.getAll(HttpHeaders.ACCEPT_ENCODING));
         if (encodings.isEmpty() && headers.contains(HttpHeaders.ACCEPT_ENCODING)) {
             // an empty field accepts the identity coding only, unlike an absent one (RFC 9110, 12.5.3)
-            encodings = List.of(new Weighted("identity", 1));
+            encodings = List.of(new Weighted(IDENTITY, 1));
         }
         // the response varies with the headers of the dimensions the variants specify
         List<String> vary = new ArrayList<>(3);
@@ -395,7 +397,7 @@ final class JaxRsContextRequest implements Request {
         if (accepted.isEmpty()) {
             return 1;
         }
-        String value = encoding == null ? "identity" : encoding;
+        String value = encoding == null ? IDENTITY : encoding;
         double wildcard = -1;
         double exact = -1;
         for (Weighted weighted : accepted) {
@@ -411,7 +413,7 @@ final class JaxRsContextRequest implements Request {
         if (wildcard >= 0) {
             return wildcard;
         }
-        return value.equalsIgnoreCase("identity") ? 1 : 0;
+        return value.equalsIgnoreCase(IDENTITY) ? 1 : 0;
     }
 
     /**

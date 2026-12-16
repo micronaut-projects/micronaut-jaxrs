@@ -76,7 +76,7 @@ public final class JaxRsMultipartMessageBodyReader implements MessageBodyReader<
      * @param providers The providers of the server
      */
     @Inject
-    void providers(Optional<Providers> providers) {
+    void injectProviders(Optional<Providers> providers) {
         this.providers = providers.orElse(null);
     }
 
