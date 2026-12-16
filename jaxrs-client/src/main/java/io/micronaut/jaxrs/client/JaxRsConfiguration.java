@@ -91,6 +91,7 @@ final class JaxRsConfiguration implements Configuration {
         this(Collections.emptyMap(), List.of(), List.of(), null, null);
     }
 
+    @SuppressWarnings("java:S2637") // every field is initialized, the properties first
     private JaxRsConfiguration(Map<String, Object> properties, List<Component> components, List<Feature> enabledFeatures,
                                JaxRsClientProviders.@Nullable Tables tables, @Nullable MessageBodyHandlerRegistry handlerRegistry) {
         this.properties = properties;
