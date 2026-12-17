@@ -27,6 +27,7 @@ include 'jaxrs-reflection'
 
 include 'tests:jaxrs-tck'
 include 'tests:jaxrs-conformance'
+include 'test-suite'
 
 enableFeaturePreview 'TYPESAFE_PROJECT_ACCESSORS'
 

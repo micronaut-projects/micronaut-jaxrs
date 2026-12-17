@@ -6,17 +6,6 @@ dependency:micronaut-jaxrs-server[scope="implementation",groupId="io.micronaut.j
 
 A resource is a class annotated with `@Path`:
 
-[source,java]
-----
-@Path("/hello")
-public class HelloResource {
-
-    @GET
-    @Produces(MediaType.TEXT_PLAIN)
-    public String hello(@QueryParam("name") @DefaultValue("World") String name) {
-        return "Hello " + name;
-    }
-}
-----
+snippet::io.micronaut.jaxrs.docs.quickstart.HelloResource[tags="resource", indent="0"]
 
 For the client API add `micronaut-jaxrs-client`, see <<client, Client API>>.
