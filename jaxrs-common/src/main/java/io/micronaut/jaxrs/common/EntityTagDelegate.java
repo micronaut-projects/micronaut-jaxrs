@@ -49,6 +49,8 @@ final class EntityTagDelegate implements RuntimeDelegate.HeaderDelegate<EntityTa
 
     @Override
     public String toString(EntityTag value) {
+        // IllegalArgumentException (JAX-RS, HeaderDelegate#toString)
+        JaxRsUtils.requireNonNull("value", value);
         String weak = value.isWeak() ? "W/" : "";
         return weak + '"' + value.getValue() + '"';
     }

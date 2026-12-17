@@ -20,6 +20,8 @@ import io.micronaut.core.type.MutableHeaders;
 import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.ext.WriterInterceptorContext;
 
+import java.io.FilterOutputStream;
+import java.io.IOException;
 import java.io.OutputStream;
 
 /**
@@ -62,17 +64,88 @@ public sealed interface JaxRsWriterInterceptorContextState permits JaxRsGenericE
     MultivaluedMap<String, Object> getHeaders();
 
     /**
+     * Called after the interceptor chain: closes the stream the interceptors installed, e.g. to
+     * finish a {@code GZIPOutputStream}, without closing the underlying response stream.
+     *
+     * @throws IOException If closing fails
+     */
+    void finish() throws IOException;
+
+    /**
+     * Called when the interceptor chain fails: closes the stream the interceptors installed,
+     * without closing the underlying response stream, discarding what was written.
+     *
+     * @param failure The failure of the chain, which a failure to close is added to
+     */
+    void abort(Throwable failure);
+
+    /**
+     * A stream that only flushes the given stream when it is closed.
+     *
+     * @param outputStream The stream
+     * @return The stream not to close
+     */
+    static OutputStream nonClosing(OutputStream outputStream) {
+        return new FilterOutputStream(outputStream) {
+            @Override
+            public void write(byte[] b, int off, int len) throws IOException {
+                out.write(b, off, len);
+            }
+
+            @Override
+            public void close() throws IOException {
+                out.flush();
+            }
+        };
+    }
+
+    /**
      * Implementation with simple fields.
      */
     final class ClassicState implements JaxRsWriterInterceptorContextState {
         final MultivaluedMap<String, Object> headers;
         Object entity;
         OutputStream outputStream;
+        private final OutputStream initialOutputStream;
 
         public ClassicState(MutableHeaders headers, Object entity, OutputStream outputStream) {
             this.headers = new JaxRsMutableObjectHeadersMultivaluedMap(headers);
             this.entity = entity;
-            this.outputStream = outputStream;
+            // the interceptors' streams are closed after the chain, the underlying one is not
+            this.outputStream = nonClosing(outputStream);
+            this.initialOutputStream = this.outputStream;
+        }
+
+        /**
+         * Called when the interceptor chain fails: closes a stream an interceptor installed, the
+         * failure is kept and a failure to close is added to it as suppressed.
+         *
+         * @param failure The failure of the chain
+         */
+        public void release(Throwable failure) {
+            if (outputStream != initialOutputStream) {
+                try {
+                    outputStream.close();
+                } catch (IOException | RuntimeException e) {
+                    failure.addSuppressed(e);
+                }
+            }
+        }
+
+        @Override
+        public void finish() throws IOException {
+            outputStream.close();
+        }
+
+        @Override
+        public void abort(Throwable failure) {
+            try {
+                outputStream.close();
+            } catch (IOException | RuntimeException e) {
+                if (e != failure) {
+                    failure.addSuppressed(e);
+                }
+            }
         }
 
         @Override

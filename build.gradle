@@ -10,3 +10,29 @@ configurations.configureEach {
         preferProjectModules()
     }
 }
+
+// applied when the build runs the Sonar analysis
+pluginManager.withPlugin("org.sonarqube") {
+    sonar {
+        properties {
+            // rules whose findings in this project were reviewed and are not defects:
+            // - java:S3776 cognitive complexity: the JAX-RS algorithms (matching, negotiation, URI
+            //   building) follow the steps of the specification, splitting them hides that order
+            // - java:S1452 wildcard return types: the JAX-RS and Micronaut types they return are generic
+            //   in types unknown at compile time
+            // - java:S3077 volatile references: they publish immutable snapshots or thread-safe objects
+            // - java:S2583 always-false null checks: the JAX-RS API is called with null by applications
+            //   and must throw IllegalArgumentException, whatever the package nullness says
+            def ignored = ['S3776', 'S1452', 'S3077', 'S2583']
+            def existing = it.properties['sonar.issue.ignore.multicriteria']?.toString()
+            def keys = existing ? existing.split(',').toList() : []
+            ignored.each { rule ->
+                def key = "jaxrs${rule}".toString()
+                keys << key
+                property "sonar.issue.ignore.multicriteria.${key}.ruleKey", "java:${rule}"
+                property "sonar.issue.ignore.multicriteria.${key}.resourceKey", '**/*'
+            }
+            property 'sonar.issue.ignore.multicriteria', keys.join(',')
+        }
+    }
+}

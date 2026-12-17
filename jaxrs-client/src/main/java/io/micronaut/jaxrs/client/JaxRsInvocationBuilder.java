@@ -17,28 +17,29 @@ package io.micronaut.jaxrs.client;
 
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.convert.ConversionService;
-import io.micronaut.core.type.Argument;
 import io.micronaut.http.HttpHeaders;
 import io.micronaut.http.HttpMethod;
 import io.micronaut.http.MutableHttpHeaders;
 import io.micronaut.http.simple.SimpleHttpHeaders;
-import io.micronaut.jaxrs.common.JaxRsArgumentUtil;
 import io.micronaut.jaxrs.common.JaxRsHeaderUtil;
 import jakarta.ws.rs.client.AsyncInvoker;
 import jakarta.ws.rs.client.CompletionStageRxInvoker;
 import jakarta.ws.rs.client.Entity;
 import jakarta.ws.rs.client.Invocation;
 import jakarta.ws.rs.client.RxInvoker;
+import jakarta.ws.rs.client.RxInvokerProvider;
 import jakarta.ws.rs.core.CacheControl;
 import jakarta.ws.rs.core.Cookie;
 import jakarta.ws.rs.core.GenericType;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.core.Response;
-import jakarta.ws.rs.ext.RuntimeDelegate;
+import org.jspecify.annotations.Nullable;
 
 import java.net.URI;
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * The implementation of {@link Invocation.Builder}.
@@ -53,6 +54,8 @@ final class JaxRsInvocationBuilder implements Invocation.Builder {
     private final URI uri;
     private final MutableHttpHeaders mutableHttpHeaders = new SimpleHttpHeaders(ConversionService.SHARED);
     private final JaxRsConfiguration configuration;
+    // the properties of the request, which its filters see
+    private final Map<String, Object> properties = new LinkedHashMap<>();
 
     JaxRsInvocationBuilder(JaxRsClient client, URI uri, JaxRsConfiguration configuration) {
         this.client = client;
@@ -62,37 +65,38 @@ final class JaxRsInvocationBuilder implements Invocation.Builder {
 
     @Override
     public JaxRsInvocation build(String method) {
-        return new JaxRsInvocation(client, uri, method, null, mutableHttpHeaders, configuration);
+        return new JaxRsInvocation(client, uri, method, null, mutableHttpHeaders, configuration, properties);
     }
 
     @Override
     public JaxRsInvocation build(String method, Entity<?> entity) {
-        return new JaxRsInvocation(client, uri, method, entity, mutableHttpHeaders, configuration);
+        return new JaxRsInvocation(client, uri, method, entity, mutableHttpHeaders, configuration, properties);
     }
 
     @Override
     public JaxRsInvocation buildGet() {
-        return new JaxRsInvocation(client, uri, HttpMethod.GET.name(), null, mutableHttpHeaders, configuration);
+        return new JaxRsInvocation(client, uri, HttpMethod.GET.name(), null, mutableHttpHeaders, configuration, properties);
     }
 
     @Override
     public JaxRsInvocation buildDelete() {
-        return new JaxRsInvocation(client, uri, HttpMethod.DELETE.name(), null, mutableHttpHeaders, configuration);
+        return new JaxRsInvocation(client, uri, HttpMethod.DELETE.name(), null, mutableHttpHeaders, configuration, properties);
     }
 
     @Override
     public JaxRsInvocation buildPost(Entity<?> entity) {
-        return new JaxRsInvocation(client, uri, HttpMethod.POST.name(), entity, mutableHttpHeaders, configuration);
+        return new JaxRsInvocation(client, uri, HttpMethod.POST.name(), entity, mutableHttpHeaders, configuration, properties);
     }
 
     @Override
     public JaxRsInvocation buildPut(Entity<?> entity) {
-        return new JaxRsInvocation(client, uri, HttpMethod.PUT.name(), entity, mutableHttpHeaders, configuration);
+        return new JaxRsInvocation(client, uri, HttpMethod.PUT.name(), entity, mutableHttpHeaders, configuration, properties);
     }
 
     @Override
     public AsyncInvoker async() {
-        return new JaxRsInvocation(client, uri, HttpMethod.PUT.name(), null, mutableHttpHeaders, configuration);
+        // unbound, like rx(): each method of the invoker names its HTTP method
+        return new JaxRsInvocation(client, uri, null, null, mutableHttpHeaders, configuration, properties);
     }
 
     @Override
@@ -137,7 +141,7 @@ final class JaxRsInvocationBuilder implements Invocation.Builder {
 
     @Override
     public Invocation.Builder cookie(Cookie cookie) {
-        mutableHttpHeaders.add(HttpHeaders.COOKIE, toRuntimeString(cookie));
+        mutableHttpHeaders.add(HttpHeaders.COOKIE, JaxRsHeaderUtil.headerToString(cookie));
         return this;
     }
 
@@ -147,14 +151,25 @@ final class JaxRsInvocationBuilder implements Invocation.Builder {
     }
 
     @Override
-    public Invocation.Builder cacheControl(CacheControl cacheControl) {
-        mutableHttpHeaders.add(HttpHeaders.CACHE_CONTROL, toRuntimeString(cacheControl));
+    public Invocation.Builder cacheControl(@Nullable CacheControl cacheControl) {
+        // it replaces the cache control set before, a null one removes it (JAX-RS, Invocation.Builder#cacheControl)
+        if (cacheControl == null) {
+            mutableHttpHeaders.remove(HttpHeaders.CACHE_CONTROL);
+        } else {
+            mutableHttpHeaders.set(HttpHeaders.CACHE_CONTROL, JaxRsHeaderUtil.headerToString(cacheControl));
+        }
         return this;
     }
 
     @Override
-    public Invocation.Builder header(String name, Object value) {
-        mutableHttpHeaders.add(name, JaxRsHeaderUtil.headerToString(value));
+    public Invocation.Builder header(String name, @Nullable Object value) {
+        if (value == null) {
+            // a null value removes the header (JAX-RS, Invocation.Builder#header)
+            mutableHttpHeaders.remove(name);
+            return this;
+        }
+        // the optional whitespace around a value is not part of it (RFC 9110, section 5.5)
+        mutableHttpHeaders.add(name, JaxRsHeaderUtil.headerToString(value).strip());
         return this;
     }
 
@@ -164,24 +179,49 @@ final class JaxRsInvocationBuilder implements Invocation.Builder {
             mutableHttpHeaders.remove(header);
         }
         if (headers != null) {
-            headers.forEach((key, values) -> values.forEach(value -> mutableHttpHeaders.add(key, JaxRsHeaderUtil.headerToString(value))));
+            headers.forEach((key, values) -> {
+                if (values != null) {
+                    for (Object value : values) {
+                        // a null value is no value
+                        if (value != null) {
+                            mutableHttpHeaders.add(key, JaxRsHeaderUtil.headerToString(value).strip());
+                        }
+                    }
+                }
+            });
         }
         return this;
     }
 
     @Override
-    public Invocation.Builder property(String name, Object value) {
+    public Invocation.Builder property(String name, @Nullable Object value) {
+        // a null value removes the property
+        if (value == null) {
+            properties.remove(name);
+        } else {
+            properties.put(name, value);
+        }
         return this;
     }
 
     @Override
     public CompletionStageRxInvoker rx() {
-        return new JaxRsInvocation(client, uri, null, null, mutableHttpHeaders, configuration);
+        return new JaxRsInvocation(client, uri, null, null, mutableHttpHeaders, configuration, properties);
     }
 
     @Override
+    @SuppressWarnings({"unchecked", "rawtypes"})
     public <T extends RxInvoker> T rx(Class<T> clazz) {
-        throw new IllegalStateException("unsupported");
+        // the invoker of a registered provider for the type, whose injected configuration, when it
+        // is shared, is the one of this invocation (JAX-RS 10.2.8)
+        try (var ignored = configuration.current()) {
+            for (RxInvokerProvider provider : configuration.getProviders(RxInvokerProvider.class)) {
+                if (provider.isProviderFor(clazz)) {
+                    return (T) provider.getRxInvoker(this, client.getExecutorService());
+                }
+            }
+        }
+        throw new IllegalStateException("No RxInvokerProvider registered for " + clazz.getName());
     }
 
     @Override
@@ -304,20 +344,16 @@ final class JaxRsInvocationBuilder implements Invocation.Builder {
 
     @Override
     public Response method(String name, Entity<?> entity) {
-        return build(name).invokeExchange(Argument.of(Response.class), entity);
+        return build(name, entity).invoke(Response.class);
     }
 
     @Override
     public <T> T method(String name, Entity<?> entity, Class<T> responseType) {
-        return build(name).invokeExchange(Argument.of(responseType), entity);
+        return build(name, entity).invoke(responseType);
     }
 
     @Override
     public <T> T method(String name, Entity<?> entity, GenericType<T> responseType) {
-        return build(name).invokeExchange(JaxRsArgumentUtil.from(responseType), entity);
-    }
-
-    private <T> String toRuntimeString(T value) {
-        return RuntimeDelegate.getInstance().createHeaderDelegate((Class<T>) value.getClass()).toString(value);
+        return build(name, entity).invoke(responseType);
     }
 }

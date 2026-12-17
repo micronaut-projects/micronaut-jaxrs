@@ -16,16 +16,13 @@
 package io.micronaut.jaxrs.client;
 
 import io.micronaut.core.annotation.Internal;
-import org.jspecify.annotations.NonNull;
+import io.micronaut.core.io.service.SoftServiceLoader;
 import org.jspecify.annotations.Nullable;
 import io.micronaut.core.type.Argument;
 import io.micronaut.http.MediaType;
-import io.micronaut.http.body.ContextlessMessageBodyHandlerRegistry;
-import io.micronaut.http.body.MessageBodyHandlerRegistry;
-import io.micronaut.http.body.MessageBodyReader;
-import io.micronaut.http.body.MessageBodyWriter;
 import io.micronaut.http.client.DefaultHttpClientConfiguration;
 import io.micronaut.http.client.netty.DefaultHttpClient;
+import io.micronaut.jaxrs.common.JaxRsStandardProviders;
 import io.micronaut.jaxrs.common.body.standard.JaxRsInputStreamMessageBodyReader;
 import io.micronaut.jaxrs.common.body.standard.JaxRsInputStreamMessageBodyWriter;
 import io.micronaut.jaxrs.common.body.standard.JaxRsMultivaluedMapMessageBodyWriter;
@@ -36,20 +33,18 @@ import io.micronaut.jaxrs.common.body.standard.JaxRsReaderMessageBodyWriter;
 import io.micronaut.jaxrs.common.body.standard.JaxRsStreamingOutputMessageBodyWriter;
 import jakarta.ws.rs.client.Client;
 import jakarta.ws.rs.client.ClientBuilder;
-import jakarta.ws.rs.client.Entity;
 import jakarta.ws.rs.core.Configuration;
+import jakarta.ws.rs.core.Feature;
 
 import javax.net.ssl.HostnameVerifier;
 import javax.net.ssl.SSLContext;
-import java.lang.ref.WeakReference;
-import java.net.URI;
 import java.security.KeyStore;
 import java.time.Duration;
-import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
-import java.util.Optional;
+import java.util.Objects;
+import java.util.ServiceLoader;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -63,18 +58,29 @@ import java.util.concurrent.TimeUnit;
 @Internal
 public final class JaxRsClientBuilder extends ClientBuilder implements JaxRsConfigurable<ClientBuilder> {
 
-    // Only for testing
-    private static final List<WeakReference<DefaultHttpClient>> TESTING_CLIENTS = new ArrayList<>();
-    private static final int TESTING_MIN_CLIENTS = Optional.ofNullable(System.getProperty("micronaut.testing.jaxrs.min.clients")).map(Integer::parseInt).orElse(-1);
+    /**
+     * The property that disables the features of the Java service loader when it is {@code false}
+     * (JAX-RS 4.1.2).
+     */
+    static final String LOAD_SERVICES = "jakarta.ws.rs.loadServices";
 
-    private JaxRsConfiguration config;
+    private final JaxRsConfiguration config = new JaxRsConfiguration();
+    @Nullable
     private SSLContext sslContext;
-    private Map<KeyStore, char[]> keyStores = new HashMap<>();
+    @Nullable
+    private KeyStore keyStore;
+    private char @Nullable [] keyStorePassword;
+    @Nullable
     private KeyStore trustStore;
+    @Nullable
     private HostnameVerifier hostnameVerifier;
+    @Nullable
     private ExecutorService executorService;
+    @Nullable
     private ScheduledExecutorService scheduledExecutorService;
+    @Nullable
     private Duration connectTimeout;
+    @Nullable
     private Duration readTimeout;
 
     @Override
@@ -82,49 +88,68 @@ public final class JaxRsClientBuilder extends ClientBuilder implements JaxRsConf
         DefaultHttpClientConfiguration configuration = new DefaultHttpClientConfiguration();
         configuration.setConnectTimeout(connectTimeout);
         configuration.setReadTimeout(readTimeout);
-        DefaultHttpClient httpClient = new DefaultHttpClient((URI) null, configuration);
-        ContextlessMessageBodyHandlerRegistry handlerRegistry = (ContextlessMessageBodyHandlerRegistry) httpClient.getHandlerRegistry();
-        JaxRsConfiguration jaxRsConfiguration = new JaxRsConfiguration();
-        httpClient.setHandlerRegistry(new MessageBodyHandlerRegistry() {
-
-            @Override
-            public <T> Optional<MessageBodyReader<T>> findReader(@NonNull Argument<T> type, @Nullable List<MediaType> mediaType) {
-                return handlerRegistry.findReader(type, mediaType);
+        // the SSL of this builder, else the default one of the JVM, captured now: the client
+        // connects with the context it reports
+        SSLContext clientSslContext = JaxRsClientSsl.sslContext(sslContext, keyStore, keyStorePassword, trustStore, hostnameVerifier);
+        JaxRsClientSsl.configure(configuration.getSslConfiguration(), clientSslContext, hostnameVerifier);
+        DefaultHttpClient httpClient = DefaultHttpClient.builder().configuration(configuration).build();
+        JaxRsConfiguration jaxRsConfiguration;
+        try {
+            // the properties and components registered on this builder, then the standard ones
+            jaxRsConfiguration = config.copy();
+            jaxRsConfiguration.setHandlerRegistry(httpClient.getHandlerRegistry());
+            jaxRsConfiguration.registerStandard(httpClient.getHandlerRegistry().findReader(Argument.STRING, List.of(MediaType.ALL_TYPE)).get());
+            jaxRsConfiguration.registerStandard(httpClient.getHandlerRegistry().findReader(Argument.of(byte[].class), List.of(MediaType.ALL_TYPE)).get());
+            jaxRsConfiguration.registerStandard(httpClient.getHandlerRegistry().findWriter(Argument.STRING, List.of(MediaType.ALL_TYPE)).get());
+            jaxRsConfiguration.registerStandard(httpClient.getHandlerRegistry().findWriter(Argument.of(byte[].class), List.of(MediaType.ALL_TYPE)).get());
+            jaxRsConfiguration.registerStandard(new JaxRsReaderMessageBodyWriter<>());
+            jaxRsConfiguration.registerStandard(new JaxRsReaderMessageBodyReader());
+            jaxRsConfiguration.registerStandard(new JaxRsInputStreamMessageBodyWriter<>());
+            jaxRsConfiguration.registerStandard(new JaxRsInputStreamMessageBodyReader());
+            jaxRsConfiguration.registerStandard(new JaxRsStreamingOutputMessageBodyWriter<>());
+            jaxRsConfiguration.registerStandard(new JaxRsMultivaluedMapMessageBodyWriter());
+            jaxRsConfiguration.registerStandard(new JaxRsMultivaluedStringObjectMapMessageBodyReader());
+            jaxRsConfiguration.registerStandard(new JaxRsMultivaluedStringStringMapMessageBodyReader());
+            // the standard providers of other modules, e.g. File, DataSource, Source and JAXB
+            for (JaxRsStandardProviders standardProviders : SoftServiceLoader.load(JaxRsStandardProviders.class, JaxRsClientBuilder.class.getClassLoader())
+                .disableFork().collectAll()) {
+                standardProviders.providers().forEach(jaxRsConfiguration::registerStandard);
             }
+            registerServiceFeatures(jaxRsConfiguration);
+        } catch (RuntimeException | Error e) {
+            // e.g. a failing service or feature: the HTTP client is not handed out
+            httpClient.close();
+            throw e;
+        }
+        return new JaxRsClient(httpClient, jaxRsConfiguration, executorService, scheduledExecutorService,
+            clientSslContext, hostnameVerifier);
+    }
 
-            @Override
-            public <T> Optional<MessageBodyWriter<T>> findWriter(@NonNull Argument<T> type, @NonNull List<MediaType> mediaType) {
-                if (type.getType().equals(Entity.class)) {
-                    return Optional.of((MessageBodyWriter<T>) new JaxRsEntityMessageBodyWriter(handlerRegistry, mediaType));
-                }
-                return handlerRegistry.findWriter(type, mediaType);
-            }
-
-        });
-        jaxRsConfiguration.register(httpClient.getHandlerRegistry().findReader(Argument.STRING, List.of(MediaType.ALL_TYPE)).get());
-        jaxRsConfiguration.register(httpClient.getHandlerRegistry().findReader(Argument.of(byte[].class), List.of(MediaType.ALL_TYPE)).get());
-        jaxRsConfiguration.register(httpClient.getHandlerRegistry().findWriter(Argument.STRING, List.of(MediaType.ALL_TYPE)).get());
-        jaxRsConfiguration.register(httpClient.getHandlerRegistry().findWriter(Argument.of(byte[].class), List.of(MediaType.ALL_TYPE)).get());
-        jaxRsConfiguration.register(new JaxRsReaderMessageBodyWriter<>());
-        jaxRsConfiguration.register(new JaxRsReaderMessageBodyReader());
-        jaxRsConfiguration.register(new JaxRsInputStreamMessageBodyWriter<>());
-        jaxRsConfiguration.register(new JaxRsInputStreamMessageBodyReader());
-        jaxRsConfiguration.register(new JaxRsStreamingOutputMessageBodyWriter<>());
-        jaxRsConfiguration.register(new JaxRsMultivaluedMapMessageBodyWriter());
-        jaxRsConfiguration.register(new JaxRsMultivaluedStringObjectMapMessageBodyReader());
-        jaxRsConfiguration.register(new JaxRsMultivaluedStringStringMapMessageBodyReader());
-
-        if (TESTING_MIN_CLIENTS > 0) {
-            TESTING_CLIENTS.removeIf(w -> w.get() == null);
-            TESTING_CLIENTS.add(new WeakReference<>(httpClient));
-            if (TESTING_CLIENTS.size() > TESTING_MIN_CLIENTS) {
-                DefaultHttpClient client = TESTING_CLIENTS.remove(0).get();
-                if (client != null) {
-                    client.close();
+    /**
+     * Register the features of the Java service loader, of the context class loader and of the
+     * class loader of {@link Feature}, unless the property {@value #LOAD_SERVICES} is
+     * {@code false} (JAX-RS 4.1.2). A feature of a class registered already is not registered again.
+     *
+     * @param configuration The configuration of the client
+     */
+    private static void registerServiceFeatures(JaxRsConfiguration configuration) {
+        if ("false".equalsIgnoreCase(String.valueOf(configuration.getProperty(LOAD_SERVICES)))) {
+            return;
+        }
+        Set<ClassLoader> classLoaders = new LinkedHashSet<>();
+        ClassLoader contextClassLoader = Thread.currentThread().getContextClassLoader();
+        if (contextClassLoader != null) {
+            classLoaders.add(contextClassLoader);
+        }
+        ClassLoader featureClassLoader = Feature.class.getClassLoader();
+        classLoaders.add(featureClassLoader == null ? JaxRsClientBuilder.class.getClassLoader() : featureClassLoader);
+        for (ClassLoader classLoader : classLoaders) {
+            for (Feature feature : ServiceLoader.load(Feature.class, classLoader)) {
+                if (!configuration.isRegistered(feature.getClass())) {
+                    configuration.register(feature, Feature.class);
                 }
             }
         }
-        return new JaxRsClient(httpClient, jaxRsConfiguration);
     }
 
     @Override
@@ -139,24 +164,36 @@ public final class JaxRsClientBuilder extends ClientBuilder implements JaxRsConf
 
     @Override
     public ClientBuilder withConfig(Configuration config) {
-        throw new IllegalStateException("Not supported");
+        this.config.replaceWith(config);
+        return this;
     }
 
     @Override
     public ClientBuilder sslContext(SSLContext sslContext) {
-        this.sslContext = sslContext;
+        // it resets the stores set before (JAX-RS, ClientBuilder#sslContext)
+        this.sslContext = Objects.requireNonNull(sslContext, "sslContext");
+        this.keyStore = null;
+        this.keyStorePassword = null;
+        this.trustStore = null;
         return this;
     }
 
     @Override
     public ClientBuilder keyStore(KeyStore keyStore, char[] password) {
-        keyStores.put(keyStore, password);
+        Objects.requireNonNull(keyStore, "keyStore");
+        Objects.requireNonNull(password, "password");
+        this.keyStore = keyStore;
+        this.keyStorePassword = password;
+        // it resets the SSL context set before (JAX-RS, ClientBuilder#keyStore)
+        this.sslContext = null;
         return this;
     }
 
     @Override
     public ClientBuilder trustStore(KeyStore trustStore) {
-        this.trustStore = trustStore;
+        this.trustStore = Objects.requireNonNull(trustStore, "trustStore");
+        // it resets the SSL context set before (JAX-RS, ClientBuilder#trustStore)
+        this.sslContext = null;
         return this;
     }
 
@@ -180,14 +217,26 @@ public final class JaxRsClientBuilder extends ClientBuilder implements JaxRsConf
 
     @Override
     public ClientBuilder connectTimeout(long timeout, TimeUnit unit) {
-        this.connectTimeout = Duration.ofMillis(unit.toMillis(timeout));
+        // zero is infinite, not the default connect timeout of the HTTP client, which no timeout means
+        this.connectTimeout = timeout == 0 ? Duration.ZERO : timeout(timeout, unit);
         return this;
     }
 
     @Override
     public ClientBuilder readTimeout(long timeout, TimeUnit unit) {
-        this.readTimeout = Duration.of(timeout, unit.toChronoUnit());
+        this.readTimeout = timeout(timeout, unit);
         return this;
+    }
+
+    /**
+     * A timeout of the builder: zero is infinite, none, and a negative one is rejected (JAX-RS,
+     * {@code ClientBuilder#readTimeout}).
+     */
+    private static @Nullable Duration timeout(long timeout, TimeUnit unit) {
+        if (timeout < 0) {
+            throw new IllegalArgumentException("Negative timeout: " + timeout);
+        }
+        return timeout == 0 ? null : Duration.of(timeout, unit.toChronoUnit());
     }
 
 }
