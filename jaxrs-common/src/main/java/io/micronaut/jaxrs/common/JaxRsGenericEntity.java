@@ -18,10 +18,12 @@ package io.micronaut.jaxrs.common;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.type.Argument;
 import jakarta.ws.rs.core.GenericEntity;
+import org.jspecify.annotations.Nullable;
 
 import java.io.ByteArrayOutputStream;
 import java.io.OutputStream;
 import java.lang.annotation.Annotation;
+import java.lang.reflect.Type;
 
 /**
  * The simple variation of {@link GenericEntity}.
@@ -34,35 +36,60 @@ import java.lang.annotation.Annotation;
 public final class JaxRsGenericEntity<T> extends GenericEntity<T> {
 
     private final Argument<T> argument;
+    @Nullable
     private final ByteArrayOutputStream delegateEntityStream;
+    @Nullable
     private final OutputStream customEntityStream;
+    private final Annotation @Nullable [] annotations;
 
     public JaxRsGenericEntity(T entity,
                               Argument<T> argument,
-                              ByteArrayOutputStream delegateEntityStream,
-                              OutputStream customEntityStream) {
+                              @Nullable ByteArrayOutputStream delegateEntityStream,
+                              @Nullable OutputStream customEntityStream) {
         super(entity, argument.getType());
         this.argument = argument;
         this.delegateEntityStream = delegateEntityStream;
         this.customEntityStream = customEntityStream;
+        this.annotations = null;
     }
 
     JaxRsGenericEntity(T entity, Annotation[] annotations) {
-        super(entity, entity.getClass());
+        this(entity, entity.getClass(), annotations);
+    }
+
+    /**
+     * An entity of a generic type with annotations, e.g. the entity of a {@link GenericEntity}
+     * given with annotations, {@code Response.ok().entity(genericEntity, annotations)}.
+     *
+     * @param entity      The entity
+     * @param type        The generic type of the entity
+     * @param annotations The annotations
+     */
+    JaxRsGenericEntity(T entity, Type type, Annotation[] annotations) {
+        super(entity, type);
         this.argument = JaxRsArgumentUtil.from(this, annotations);
         this.delegateEntityStream = null;
         this.customEntityStream = null;
+        this.annotations = annotations;
+    }
+
+    /**
+     * @return The annotations given with the entity, {@code Response.ok().entity(entity, annotations)},
+     * or {@code null}
+     */
+    public Annotation @Nullable [] getAnnotations() {
+        return annotations;
     }
 
     public Argument<T> asArgument() {
         return argument;
     }
 
-    public ByteArrayOutputStream getDelegateEntityStream() {
+    public @Nullable ByteArrayOutputStream getDelegateEntityStream() {
         return delegateEntityStream;
     }
 
-    public OutputStream getCustomEntityStream() {
+    public @Nullable OutputStream getCustomEntityStream() {
         return customEntityStream;
     }
 }

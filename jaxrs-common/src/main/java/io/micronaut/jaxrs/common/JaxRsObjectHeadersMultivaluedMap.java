@@ -17,9 +17,10 @@ package io.micronaut.jaxrs.common;
 
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.type.Headers;
-import jakarta.inject.Singleton;
 import jakarta.ws.rs.core.MultivaluedMap;
+import org.jspecify.annotations.Nullable;
 
+import java.util.AbstractList;
 import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -36,7 +37,6 @@ import java.util.stream.Stream;
  * @since 4.6.0
  */
 @Internal
-@Singleton
 public class JaxRsObjectHeadersMultivaluedMap extends AbstractMap<String, List<Object>> implements MultivaluedMap<String, Object> {
 
     private final Headers headers;
@@ -64,24 +64,29 @@ public class JaxRsObjectHeadersMultivaluedMap extends AbstractMap<String, List<O
     }
 
     @Override
-    public List<Object> remove(Object key) {
+    public @Nullable List<Object> remove(Object key) {
         throw new IllegalStateException("Not supported");
     }
 
     @Override
-    public List<Object> put(String key, List<Object> value) {
+    public @Nullable List<Object> put(String key, List<Object> value) {
         throw new IllegalStateException("Not supported");
     }
 
     @Override
-    public Object getFirst(String key) {
+    public @Nullable Object getFirst(String key) {
         List<Object> l = get(key);
         return l == null || l.isEmpty() ? null : l.get(0);
     }
 
     @Override
-    public List<Object> get(Object key) {
-        return new ArrayList<>(headers.getAll(key.toString()));
+    public @Nullable List<Object> get(Object key) {
+        // null for an absent header, like any map (Map.get), e.g. for putIfAbsent
+        if (key == null || !headers.contains(key.toString())) {
+            return null;
+        }
+        // a view of the values: a change writes the values through, e.g. clear() removes the header
+        return new HeaderValues(key.toString(), new ArrayList<>(headers.getAll(key.toString())));
     }
 
     @SafeVarargs
@@ -99,7 +104,8 @@ public class JaxRsObjectHeadersMultivaluedMap extends AbstractMap<String, List<O
 
     @Override
     public void addFirst(String key, Object value) {
-        computeIfPresent(key, (k, old) -> Stream.concat(Stream.of(value), old.stream()).toList());
+        List<Object> old = get(key);
+        put(key, old == null ? List.of(value) : Stream.concat(Stream.of(value), old.stream()).toList());
     }
 
     @Override
@@ -111,7 +117,8 @@ public class JaxRsObjectHeadersMultivaluedMap extends AbstractMap<String, List<O
 
     @Override
     public Set<Entry<String, List<Object>>> entrySet() {
-        return (Set) headers.asMap().entrySet();
+        // a view of the headers: a removal, a new value of an entry and clear() write through
+        return new HeaderEntries<>(headers, this);
     }
 
     @Override
@@ -122,7 +129,7 @@ public class JaxRsObjectHeadersMultivaluedMap extends AbstractMap<String, List<O
         for (String key : otherMap.keySet()) {
             List<Object> l = get(key);
             List<Object> r = otherMap.get(key);
-            if (l.size() != r.size()) {
+            if (l == null || r == null || l.size() != r.size()) {
                 return false;
             }
             if (!counts(l).equals(counts(r))) {
@@ -135,6 +142,59 @@ public class JaxRsObjectHeadersMultivaluedMap extends AbstractMap<String, List<O
     @Override
     public boolean containsKey(Object key) {
         return headers.contains(key.toString());
+    }
+
+    /**
+     * The values of a header, which write a change through to the headers.
+     */
+    private final class HeaderValues extends AbstractList<Object> {
+        private final String name;
+        private final List<Object> values;
+
+        HeaderValues(String name, List<Object> values) {
+            this.name = name;
+            this.values = values;
+        }
+
+        @Override
+        public Object get(int index) {
+            return values.get(index);
+        }
+
+        @Override
+        public int size() {
+            return values.size();
+        }
+
+        @Override
+        public Object set(int index, Object element) {
+            Object previous = values.set(index, element);
+            write();
+            return previous;
+        }
+
+        @Override
+        public void add(int index, Object element) {
+            values.add(index, element);
+            write();
+        }
+
+        @Override
+        public Object remove(int index) {
+            Object previous = values.remove(index);
+            write();
+            return previous;
+        }
+
+        @Override
+        protected void removeRange(int fromIndex, int toIndex) {
+            values.subList(fromIndex, toIndex).clear();
+            write();
+        }
+
+        private void write() {
+            put(name, new ArrayList<>(values));
+        }
     }
 
 }

@@ -1,4 +1,11 @@
-To use this project you to add the following annotation processor to any Micronaut project:
+Add the annotation processor, which generates the metadata of the resources and providers, and the server:
 
 dependency:micronaut-jaxrs-processor[scope="annotationProcessor",groupId="io.micronaut.jaxrs"]
 
+dependency:micronaut-jaxrs-server[scope="implementation",groupId="io.micronaut.jaxrs"]
+
+A resource is a class annotated with `@Path`:
+
+snippet::io.micronaut.jaxrs.docs.quickstart.HelloResource[tags="resource", indent="0"]
+
+For the client API add `micronaut-jaxrs-client`, see <<client, Client API>>.

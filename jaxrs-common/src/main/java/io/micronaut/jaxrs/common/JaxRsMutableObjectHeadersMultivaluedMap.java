@@ -17,12 +17,11 @@ package io.micronaut.jaxrs.common;
 
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.type.MutableHeaders;
-import jakarta.inject.Singleton;
 import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.ext.RuntimeDelegate;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
-import java.util.Objects;
 
 /**
  * The representation of mutable headers as {@link MultivaluedMap}.
@@ -31,7 +30,6 @@ import java.util.Objects;
  * @since 4.6.0
  */
 @Internal
-@Singleton
 public final class JaxRsMutableObjectHeadersMultivaluedMap extends JaxRsObjectHeadersMultivaluedMap {
 
     private final MutableHeaders headers;
@@ -42,39 +40,39 @@ public final class JaxRsMutableObjectHeadersMultivaluedMap extends JaxRsObjectHe
     }
 
     @Override
-    public void putSingle(String key, Object value) {
+    public void putSingle(String key, @Nullable Object value) {
         remove(key);
         add(key, value);
     }
 
     @Override
-    public void add(String key, Object value) {
-        Objects.requireNonNull(value);
+    public void add(String key, @Nullable Object value) {
+        if (value == null) {
+            // a MultivaluedMap ignores a null value, putSingle only removes the header
+            return;
+        }
         RuntimeDelegate.HeaderDelegate<Object> headerDelegate = RuntimeDelegate.getInstance().createHeaderDelegate((Class<Object>) value.getClass());
         headers.add(key, headerDelegate.toString(value));
     }
 
     @Override
-    public List<Object> remove(Object key) {
+    public @Nullable List<Object> remove(Object key) {
         if (key instanceof String s) {
             List<Object> prev = get(key);
             headers.remove(s);
             return prev;
-        } else if (key == null) {
-            return get(null);
-        } else {
-            return null;
         }
+        return null;
     }
 
     @Override
-    public List<Object> put(String key, List<Object> value) {
+    public @Nullable List<Object> put(String key, List<Object> value) {
         List<Object> prev = get(key);
         if (key != null) {
             headers.remove(key);
         }
         addAll(key, value);
-        return prev.isEmpty() ? null : prev;
+        return prev == null || prev.isEmpty() ? null : prev;
     }
 
 }

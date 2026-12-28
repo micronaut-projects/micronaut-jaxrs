@@ -18,16 +18,20 @@ package io.micronaut.jaxrs.container;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
+import io.micronaut.http.HttpStatus;
 import io.micronaut.http.annotation.Produces;
 import io.micronaut.http.server.exceptions.ExceptionHandler;
 import io.micronaut.http.server.exceptions.response.ErrorContext;
 import io.micronaut.http.server.exceptions.response.ErrorResponseProcessor;
-import io.micronaut.jaxrs.common.JaxRsMutableResponse;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import jakarta.ws.rs.WebApplicationException;
+import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Providers;
+import org.jspecify.annotations.Nullable;
+
+import java.util.Objects;
 
 /**
  * Handles JAX-RS exceptions that occur during the execution of an HTTP request.
@@ -39,6 +43,7 @@ import jakarta.ws.rs.ext.Providers;
 @Internal
 final class JaxRsExceptionHandler implements ExceptionHandler<WebApplicationException, HttpResponse<?>> {
     private final ErrorResponseProcessor<?> responseProcessor;
+    @Nullable
     private final Providers providers;
 
     /**
@@ -66,17 +71,22 @@ final class JaxRsExceptionHandler implements ExceptionHandler<WebApplicationExce
 
     @Override
     public HttpResponse<?> handle(HttpRequest request, WebApplicationException exception) {
-        ExceptionMapper exceptionMapper = providers.getExceptionMapper(exception.getClass());
-        JaxRsMutableResponse response = (JaxRsMutableResponse) exception.getResponse();
-        if (response.hasEntity()) {
-            return response.getResponse();
+        if (JaxRsGlobalExceptionHandler.isMapped(request)) {
+            // thrown while the response mapped from an exception was processed (JAX-RS 4.4)
+            return HttpResponse.status(HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+        ExceptionMapper exceptionMapper = providers == null ? null : JaxRsProviders.registeredExceptionMapper(providers, exception.getClass());
+        Response response = exception.getResponse();
+        if (response != null && response.hasEntity()) {
+            // processed like a mapped response: an exception of its processing is a server error
+            return JaxRsGlobalExceptionHandler.mapped(request, response);
         }
         if (exceptionMapper != null) {
-            return ((JaxRsMutableResponse) exceptionMapper.toResponse(exception)).getResponse();
+            return JaxRsGlobalExceptionHandler.map(request, exceptionMapper, exception);
         }
         return responseProcessor.processResponse(ErrorContext.builder(request)
-            .errorMessage(exception.getMessage())
+            .errorMessage(Objects.requireNonNullElse(exception.getMessage(), "Unknown error"))
             .cause(exception)
-            .build(), response.getResponse());
+            .build(), response == null ? HttpResponse.serverError() : JaxRsRouteSupport.toHttpResponse(response));
     }
 }
