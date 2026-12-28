@@ -76,6 +76,6 @@ final class JaxRsGlobalExceptionHandler implements ExceptionHandler<Throwable, H
         return responseProcessor.processResponse(ErrorContext.builder(request)
             .errorMessage(exception.getMessage())
             .cause(exception)
-            .build(), HttpResponse.badRequest());
+            .build(), HttpResponse.serverError());
     }
 }
