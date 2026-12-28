@@ -17,7 +17,6 @@ package io.micronaut.jaxrs.common;
 
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.type.MutableHeaders;
-import jakarta.inject.Singleton;
 import jakarta.ws.rs.core.MultivaluedMap;
 
 import java.util.List;
@@ -29,7 +28,6 @@ import java.util.List;
  * @since 4.6.0
  */
 @Internal
-@Singleton
 public final class JaxRsMutableHeadersMultivaluedMap extends JaxRsHeadersMultivaluedMap implements MultivaluedMap<String, String> {
 
     private final MutableHeaders mutableHeaders;
