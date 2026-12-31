@@ -17,14 +17,17 @@ package io.micronaut.jaxrs.common;
 
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.util.CollectionUtils;
+import io.micronaut.http.util.HeaderElement;
 import jakarta.ws.rs.core.Cookie;
 import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.MultivaluedMap;
+import org.jspecify.annotations.Nullable;
 
 import java.time.ZonedDateTime;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -40,6 +43,11 @@ import java.util.stream.Stream;
  */
 @Internal
 public sealed class JaxRsHttpHeaders implements HttpHeaders permits JaxRsMutableHttpHeaders {
+
+    // the language of any language (JAX-RS, HttpHeaders#getAcceptableLanguages)
+    private static final Locale WILDCARD_LOCALE = Locale.of("*");
+    // by descending quality, a stable sort keeps the order of the values of equal quality
+    private static final Comparator<Weighted<?>> BY_QUALITY = Comparator.comparingDouble((Weighted<?> weighted) -> weighted.quality()).reversed();
 
     private final io.micronaut.http.HttpHeaders httpHeaders;
     private final boolean isResponse;
@@ -76,12 +84,13 @@ public sealed class JaxRsHttpHeaders implements HttpHeaders permits JaxRsMutable
     }
 
     @Override
-    public List<String> getRequestHeader(String name) {
-        return httpHeaders.getAll(name);
+    public @Nullable List<String> getRequestHeader(String name) {
+        // null for a header that is absent
+        return getRequestHeaders().get(name);
     }
 
     @Override
-    public String getHeaderString(String name) {
+    public @Nullable String getHeaderString(String name) {
         List<String> all = httpHeaders.getAll(name);
         if (all.isEmpty()) {
             return null;
@@ -89,16 +98,17 @@ public sealed class JaxRsHttpHeaders implements HttpHeaders permits JaxRsMutable
         return String.join(",", all);
     }
 
-    // @Override v4
-    public final boolean containsHeaderString(String name, String valueSeparatorRegex, Predicate<String> valuePredicate) {
+    @Override
+    public final boolean containsHeaderString(String name, @Nullable String valueSeparatorRegex, Predicate<String> valuePredicate) {
         return httpHeaders.getAll(name)
             .stream()
-            .flatMap(value -> Arrays.stream(value.split(valueSeparatorRegex)))
+            // without a separator, each value is tested whole
+            .flatMap(value -> valueSeparatorRegex == null ? Stream.of(value) : Arrays.stream(value.split(valueSeparatorRegex)))
             .map(String::trim)
             .anyMatch(valuePredicate);
     }
 
-    // @Override v4
+    @Override
     public final boolean containsHeaderString(String name, Predicate<String> valuePredicate) {
         return containsHeaderString(name, ",", valuePredicate);
     }
@@ -110,72 +120,59 @@ public sealed class JaxRsHttpHeaders implements HttpHeaders permits JaxRsMutable
 
     @Override
     public List<MediaType> getAcceptableMediaTypes() {
-        return httpHeaders.getAll(io.micronaut.http.HttpHeaders.ACCEPT)
+        List<String> accept = httpHeaders.getAll(io.micronaut.http.HttpHeaders.ACCEPT);
+        List<MediaType> types = accept
             .stream()
-            .flatMap(text -> {
-                int len = text.length();
-                if (len == 0) {
-                    return Stream.of(MediaType.valueOf(io.micronaut.http.MediaType.ALL));
+            // a comma in a quoted parameter value does not separate media ranges, and empty list
+            // elements are ignored (RFC 9110 5.6.1)
+            .flatMap(text -> HeaderElement.splitList(text).stream())
+            .<Weighted<MediaType>>mapMulti((element, consumer) -> {
+                MediaType type;
+                try {
+                    // a bare '*' (sent by java.net.HttpURLConnection) is read as */*
+                    type = MediaType.valueOf(element);
+                } catch (IllegalArgumentException e) {
+                    // an invalid media range is ignored, as by the route negotiation
+                    return;
                 }
-                if (text.indexOf(',') > -1) {
-                    return Arrays.stream(text.split(","))
-                        .map(str -> {
-                            final int i = str.indexOf(';');
-                            final MediaType mt = MediaType.valueOf(str);
-                            if (i > -1) {
-                                return new Weighted<>(mt, mt.getParameters());
-                            } else {
-                                return new Weighted<>(mt);
-                            }
-                        })
-                        .sorted()
-                        .map(Weighted::getObject)
-                        .toList()
-                        .stream();
-                }
-                return Stream.of(MediaType.valueOf(text));
-            }).toList();
+                consumer.accept(new Weighted<>(type, HeaderElement.parse(element).quality()));
+            })
+            .sorted(BY_QUALITY)
+            .map(Weighted::value)
+            .toList();
+        // any type is acceptable without an Accept header, or without a valid media range
+        return types.isEmpty() ? List.of(MediaType.WILDCARD_TYPE) : types;
     }
 
     @Override
     public List<Locale> getAcceptableLanguages() {
-        return httpHeaders.getAll(io.micronaut.http.HttpHeaders.ACCEPT_LANGUAGE)
+        List<Locale> languages = acceptLanguages();
+        // any language is acceptable without an Accept-Language header, or with a wildcard one
+        return languages.isEmpty() ? List.of(WILDCARD_LOCALE) : languages;
+    }
+
+    private List<Locale> acceptLanguages() {
+        // the values of every header line, sorted together
+        return HeaderElement.parseList(httpHeaders.getAll(io.micronaut.http.HttpHeaders.ACCEPT_LANGUAGE))
             .stream()
-            .flatMap(text -> {
-                int len = text.length();
-                if (len == 0 || (len == 1 && text.charAt(0) == '*')) {
-                    return Stream.of();
-                }
-                if (text.indexOf(',') > -1) {
-                    return Arrays.stream(text.split(","))
-                        .map(str -> {
-                            final int i = str.indexOf(';');
-                            if (i > -1) {
-                                final String tag = str.substring(0, i).trim();
-                                final Map<String, String> params = Weighted.parseParameters(str);
-                                return new Weighted<>(Locale.forLanguageTag(tag), params);
-                            } else {
-                                return new Weighted<>(Locale.forLanguageTag(str.trim()));
-                            }
-                        })
-                        .sorted()
-                        .map(Weighted::getObject)
-                        .toList()
-                        .stream();
-                }
-                return Stream.of(
-                    Locale.forLanguageTag(text)
-                );
-            }).toList();
+            .filter(element -> !element.value().isEmpty())
+            .map(element -> new Weighted<>(language(element.value()), element.quality()))
+            .sorted(BY_QUALITY)
+            .map(Weighted::value)
+            .toList();
+    }
+
+    private static Locale language(String tag) {
+        return "*".equals(tag) ? WILDCARD_LOCALE : Locale.forLanguageTag(tag);
     }
 
     @Override
-    public MediaType getMediaType() {
+    public @Nullable MediaType getMediaType() {
         return httpHeaders.getContentType().map(MediaType::valueOf).orElse(null);
     }
 
     @Override
-    public Locale getLanguage() {
+    public @Nullable Locale getLanguage() {
         return httpHeaders.getFirst(io.micronaut.http.HttpHeaders.CONTENT_LANGUAGE)
             .map(Locale::forLanguageTag)
             .orElse(null);
@@ -197,7 +194,7 @@ public sealed class JaxRsHttpHeaders implements HttpHeaders permits JaxRsMutable
     }
 
     @Override
-    public Date getDate() {
+    public @Nullable Date getDate() {
         ZonedDateTime date = httpHeaders.getDate(io.micronaut.http.HttpHeaders.DATE);
         if (date != null) {
             return Date.from(date.toInstant());
@@ -207,9 +204,20 @@ public sealed class JaxRsHttpHeaders implements HttpHeaders permits JaxRsMutable
 
     @Override
     public int getLength() {
-        if (httpHeaders.contains(io.micronaut.http.HttpHeaders.CONTENT_LENGTH)) {
-            return httpHeaders.getInt(io.micronaut.http.HttpHeaders.CONTENT_LENGTH);
+        Integer length = httpHeaders.getInt(io.micronaut.http.HttpHeaders.CONTENT_LENGTH);
+        if (length != null) {
+            return length;
         }
         return -1;
+    }
+
+    /**
+     * An accepted value and its quality.
+     *
+     * @param value   The value
+     * @param quality The quality
+     * @param <T>     The type of the value
+     */
+    private record Weighted<T>(T value, double quality) {
     }
 }

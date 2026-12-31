@@ -16,6 +16,7 @@
 package io.micronaut.jaxrs.container;
 
 import io.micronaut.core.annotation.Internal;
+import io.micronaut.http.HttpRequest;
 import io.micronaut.http.context.ServerRequestContext;
 import io.micronaut.jaxrs.runtime.ext.bind.UriInfoImpl;
 import jakarta.inject.Singleton;
@@ -44,7 +45,10 @@ final class JaxRsContextUriInfo implements UriInfo {
     }
 
     private UriInfoImpl getUriInfo() {
-        return new UriInfoImpl(ServerRequestContext.currentRequest().get(), applicationProvider.getPath());
+        HttpRequest<?> request = ServerRequestContext.currentRequest()
+            .orElseThrow(() -> new IllegalStateException("UriInfo is used outside of the scope of a request"));
+        ApplicationProvider application = applicationProvider.of(request);
+        return new UriInfoImpl(request, application.getPath(), application.getContextPath());
     }
 
     @Override
@@ -65,7 +69,7 @@ final class JaxRsContextUriInfo implements UriInfo {
 
     @Override
     public List<PathSegment> getPathSegments(boolean decode) {
-        return getUriInfo().getPathSegments();
+        return getUriInfo().getPathSegments(decode);
     }
 
     @Override
@@ -123,9 +127,9 @@ final class JaxRsContextUriInfo implements UriInfo {
         return getUriInfo().getMatchedURIs();
     }
 
-    //    @Override v4
+    @Override
     public String getMatchedResourceTemplate() {
-        return "";
+        return getUriInfo().getMatchedResourceTemplate();
     }
 
     @Override

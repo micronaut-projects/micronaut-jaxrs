@@ -3,4 +3,6 @@ plugins {
 }
 
 dependencies {
+    implementation libs.gradle.errorprone
+    implementation libs.gradle.errorprone.no.reflection
 }

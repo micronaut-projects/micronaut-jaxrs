@@ -32,6 +32,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * The reader remapped {@link MessageBodyWriter}.
@@ -65,9 +66,16 @@ public final class JaxRsMessageBodyWriter<T> implements MessageBodyWriter<T> {
             .toList();
     }
 
+    /**
+     * @return The JAX-RS writer
+     */
+    public jakarta.ws.rs.ext.MessageBodyWriter<T> delegate() {
+        return delegate;
+    }
+
     @Override
     public boolean isWriteable(@NonNull Argument<T> type, @Nullable MediaType mediaType) {
-        return delegate.isWriteable(type.getType(), type.asType(), type.getAnnotationMetadata().synthesizeAll(), JaxRsUtils.convert(mediaType));
+        return delegate.isWriteable(type.getType(), type.asType(), JaxRsArgumentUtil.annotations(type.getAnnotationMetadata(), delegate), JaxRsUtils.convert(mediaType));
     }
 
     @Override
@@ -81,22 +89,30 @@ public final class JaxRsMessageBodyWriter<T> implements MessageBodyWriter<T> {
             delegate.writeTo(object,
                 type.getType(),
                 type.asType(),
-                type.getAnnotationMetadata().synthesizeAll(),
+                JaxRsArgumentUtil.annotations(type.getAnnotationMetadata(), delegate),
                 JaxRsUtils.convert(mediaType),
                 httpHeaders,
                 outputStream
             );
             if (!httpHeaders.containsKey(HttpHeaders.CONTENT_TYPE)) {
-                if (mediaType == null || JaxRsUtils.convert(mediaType).isWildcardType()) {
+                if (mediaType == null || Objects.requireNonNull(JaxRsUtils.convert(mediaType)).isWildcardType()) {
                     if (produces.size() == 1) {
                         httpHeaders.add(HttpHeaders.CONTENT_TYPE, produces.get(0).toString());
+                    }
+                } else if (Objects.requireNonNull(JaxRsUtils.convert(mediaType)).isWildcardSubtype()) {
+                    // not a concrete media type: the one the writer produces, else application/octet-stream
+                    // for application/* (JAX-RS 3.8)
+                    if (produces.size() == 1 && !produces.get(0).getSubtype().equals("*")) {
+                        httpHeaders.add(HttpHeaders.CONTENT_TYPE, produces.get(0).toString());
+                    } else if ("application".equalsIgnoreCase(mediaType.getType())) {
+                        httpHeaders.add(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_OCTET_STREAM);
                     }
                 } else {
                     httpHeaders.add(HttpHeaders.CONTENT_TYPE, mediaType.toString());
                 }
             }
         } catch (IOException e) {
-            throw new JaxRsIOException("Cannot write to", e);
+            throw JaxRsIOException.writing("Cannot write to", e);
         }
     }
 

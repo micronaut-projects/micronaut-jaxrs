@@ -18,45 +18,37 @@ package io.micronaut.jaxrs.client;
 import io.micronaut.core.annotation.Internal;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
-import io.micronaut.core.io.buffer.ByteBuffer;
+import io.micronaut.core.convert.ConversionService;
 import io.micronaut.core.type.Argument;
-import io.micronaut.http.HttpHeaders;
 import io.micronaut.http.HttpMethod;
-import io.micronaut.http.HttpRequest;
-import io.micronaut.http.HttpResponse;
-import io.micronaut.http.MediaType;
 import io.micronaut.http.MutableHttpHeaders;
-import io.micronaut.http.MutableHttpRequest;
-import io.micronaut.http.MutableHttpResponse;
-import io.micronaut.http.client.exceptions.HttpClientResponseException;
+import io.micronaut.http.simple.SimpleHttpHeaders;
+import io.micronaut.jaxrs.client.JaxRsClientExchange.Exchanged;
 import io.micronaut.jaxrs.common.JaxRsArgumentUtil;
-import io.micronaut.jaxrs.common.JaxRsIOException;
-import io.micronaut.jaxrs.common.JaxRsMutableResponse;
-import io.micronaut.jaxrs.common.JaxRsResponse;
 import jakarta.ws.rs.ProcessingException;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.client.AsyncInvoker;
-import jakarta.ws.rs.client.ClientRequestFilter;
-import jakarta.ws.rs.client.ClientResponseFilter;
 import jakarta.ws.rs.client.CompletionStageRxInvoker;
 import jakarta.ws.rs.client.Entity;
 import jakarta.ws.rs.client.Invocation;
 import jakarta.ws.rs.client.InvocationCallback;
-import jakarta.ws.rs.core.GenericEntity;
+import jakarta.ws.rs.client.ResponseProcessingException;
 import jakarta.ws.rs.core.GenericType;
 import jakarta.ws.rs.core.Response;
-import org.reactivestreams.Subscriber;
-import org.reactivestreams.Subscription;
 
+import java.io.Closeable;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.net.URI;
-import java.util.List;
-import java.util.Locale;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executor;
 import java.util.concurrent.Future;
-import java.util.function.BiConsumer;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.function.Consumer;
 
 /**
  * The implementation of {@link Invocation}, {@link CompletionStageRxInvoker} and {@link AsyncInvoker}.
@@ -69,9 +61,7 @@ final class JaxRsInvocation implements Invocation, CompletionStageRxInvoker, Asy
 
     @NonNull
     private final JaxRsClient client;
-    @NonNull
-    private final URI uri;
-    @NonNull
+    @Nullable
     private final String method;
     @Nullable
     private final Entity<?> entity;
@@ -80,34 +70,49 @@ final class JaxRsInvocation implements Invocation, CompletionStageRxInvoker, Asy
 
     private final JaxRsConfiguration configuration;
 
+    // the properties of the request, which its filters see
+    private final Map<String, Object> properties;
+    private final JaxRsClientExchange exchange;
+
     JaxRsInvocation(JaxRsClient client,
                     @NonNull URI uri,
-                    String method,
+                    @Nullable String method,
                     @Nullable Entity<?> entity,
                     MutableHttpHeaders mutableHttpHeaders,
-                    JaxRsConfiguration configuration) {
+                    JaxRsConfiguration configuration,
+                    Map<String, Object> properties) {
+        // a closed client builds no invocation (JAX-RS, Client#close)
+        client.checkOpen();
         this.client = client;
-        this.uri = uri;
         this.method = method;
         this.entity = entity;
-        this.mutableHttpHeaders = mutableHttpHeaders;
+        // a snapshot: later changes of the builder don't change a built invocation
+        this.mutableHttpHeaders = new SimpleHttpHeaders(ConversionService.SHARED);
+        mutableHttpHeaders.forEachValue(this.mutableHttpHeaders::add);
         this.configuration = configuration.copy();
+        this.properties = new LinkedHashMap<>(properties);
+        this.exchange = new JaxRsClientExchange(client, uri, this.mutableHttpHeaders, this.configuration, this.properties);
     }
 
     @Override
-    public Invocation property(String name, Object value) {
-        configuration.addProperty(name, value);
+    public Invocation property(String name, @Nullable Object value) {
+        // a null value removes the property
+        if (value == null) {
+            properties.remove(name);
+        } else {
+            properties.put(name, value);
+        }
         return this;
     }
 
     @Override
     public Response invoke() {
-        return asyncBlock(async(Argument.of(Response.class)));
+        return invoke(Argument.of(Response.class));
     }
 
     @Override
     public <T> T invoke(Class<T> aClass) {
-        return asyncBlock(async(Argument.of(aClass)));
+        return invoke(Argument.of(aClass));
     }
 
     @Override
@@ -117,231 +122,208 @@ final class JaxRsInvocation implements Invocation, CompletionStageRxInvoker, Asy
 
     @Override
     public Future<Response> submit() {
-        return async(Argument.of(Response.class));
+        return async(null, Argument.of(Response.class), null, null);
     }
 
     @Override
     public <T> Future<T> submit(Class<T> aClass) {
-        return async(Argument.of(aClass));
+        return async(null, Argument.of(aClass), null, null);
     }
 
     @Override
     public <T> Future<T> submit(GenericType<T> genericType) {
-        return async(JaxRsArgumentUtil.from(genericType));
+        return async(null, JaxRsArgumentUtil.from(genericType), null, null);
     }
 
     @Override
     public <T> Future<T> submit(InvocationCallback<T> invocationCallback) {
-        return async(JaxRsArgumentUtil.from(invocationCallback)).whenComplete(withCallback(invocationCallback));
+        return async(null, JaxRsArgumentUtil.from(invocationCallback), null, invocationCallback);
     }
 
+    /**
+     * A synchronous invocation: the response is filtered and read on the calling thread.
+     */
     private <T> T invoke(Argument<T> type) {
-        return asyncBlock(async(type));
-    }
-
-    private <T> T asyncBlock(CompletableFuture<T> future) {
+        client.checkOpen();
+        Exchanged exchanged;
+        CompletableFuture<Exchanged> sent = exchange.send(method, entity);
         try {
-            return future.get();
+            exchanged = sent.get();
         } catch (InterruptedException e) {
-            throw new RuntimeException(e);
+            // the exchange in progress is cancelled, and a response that won the race is released
+            sent.cancel(false);
+            discardOnCompletion(sent);
+            Thread.currentThread().interrupt();
+            throw new ProcessingException(e);
         } catch (ExecutionException e) {
             if (e.getCause() instanceof RuntimeException runtimeException) {
                 throw runtimeException;
             }
-            throw new ProcessingException(e);
+            throw new ProcessingException(e.getCause());
         }
-    }
-
-    <T> T invokeExchange(Argument<T> type, Entity<?> entity) {
-        return asyncBlock(async(method, type, entity));
-    }
-
-    private <T> CompletableFuture<T> async(Argument<T> type) {
-        return async((String) null, type, null);
+        return exchange.result(exchanged, type);
     }
 
     private <T> CompletableFuture<T> async(HttpMethod method, Argument<T> type) {
-        return async(method.name(), type, null);
+        return async(method.name(), type, null, null);
     }
 
-    private <T> CompletableFuture<T> async(String method, Argument<T> type) {
-        return async(method, type, null);
+    private <T> CompletableFuture<T> async(HttpMethod method, Argument<T> type, @Nullable Entity<?> entity) {
+        return async(method.name(), type, entity, null);
     }
 
-    private <T> CompletableFuture<T> async(HttpMethod method, Argument<T> type, Entity<?> entity) {
-        return async(method.name(), type, entity);
-    }
-
-    private <T> CompletableFuture<T> async(String method, Argument<T> type, Entity<?> entity) {
-        var future = new CompletableFuture<T>();
-        try {
-            var requestBodyType = Argument.of(Object.class);
-            if (entity == null) {
-                entity = this.entity;
+    /**
+     * An asynchronous invocation: it runs, from its request filters on, on the executor service of
+     * the client (JAX-RS, {@code ClientBuilder#executorService}), and so do its response filters,
+     * the reading of its entity, its callback and the continuations of the returned stage, never
+     * on the event loop of the HTTP client. The future fails with the exception itself, not with
+     * a {@link java.util.concurrent.CompletionException}.
+     */
+    private <T> CompletableFuture<T> async(@Nullable String method, Argument<T> type, @Nullable Entity<?> entity,
+                                           @Nullable InvocationCallback<T> callback) {
+        client.checkOpen();
+        var result = new InvocationFuture<T>();
+        Executor executor = client.getExecutorService();
+        // the exchange in progress, cancelled with the future (JAX-RS, AsyncInvoker; Future#cancel)
+        var sending = new AtomicReference<@Nullable CompletableFuture<Exchanged>>();
+        result.whenComplete((ignored, failure) -> {
+            CompletableFuture<Exchanged> sent = sending.get();
+            if (result.isCancelled() && sent != null) {
+                sent.cancel(false);
             }
-            MutableHttpRequest<Object> request = createRequest(method, entity);
-            if (entity != null) {
-                Object entityValue = entity.getEntity();
-                if (entityValue instanceof GenericEntity<?> genericEntity) {
-                    requestBodyType = (Argument<Object>) JaxRsArgumentUtil.from(genericEntity);
+        });
+        Runnable invocation = () -> {
+            if (result.isDone()) {
+                // cancelled before it ran: it is not sent
+                return;
+            }
+            CompletableFuture<Exchanged> sent;
+            try {
+                sent = exchange.send(method == null ? this.method : method, entity == null ? this.entity : entity);
+            } catch (RuntimeException | Error e) {
+                // the future fails rather than never completing, like a supplyAsync
+                complete(result, null, e, callback);
+                return;
+            }
+            sending.set(sent);
+            if (result.isCancelled()) {
+                sent.cancel(false);
+                // a response that arrived before the cancellation is released
+                discardOnCompletion(sent);
+                return;
+            }
+            var _ = sent.whenComplete((exchanged, throwable) -> execute(executor, () -> {
+                if (result.isDone()) {
+                    // cancelled: the received response is not delivered
+                    if (exchanged != null) {
+                        exchanged.discard();
+                    }
+                    return;
+                }
+                T value = null;
+                Throwable failure = throwable;
+                if (failure == null) {
+                    try {
+                        value = exchange.result(exchanged, type);
+                    } catch (RuntimeException | Error e) {
+                        // an error too: the future fails rather than never completing
+                        failure = e;
+                    }
+                }
+                if (result.isDone()) {
+                    // cancelled while the response was processed: neither the callback nor the
+                    // future receives it
+                    discard(value, failure);
+                    return;
+                }
+                complete(result, value, failure, callback);
+            }, failure -> {
+                // the response is not processed: it is released
+                if (exchanged != null) {
+                    exchanged.discard();
+                }
+                if (!result.isDone()) {
+                    // a cancelled invocation calls no callback
+                    complete(result, null, failure, callback);
+                }
+            }));
+        };
+        execute(executor, invocation, failure -> complete(result, null, failure, callback));
+        return result;
+    }
+
+    /**
+     * Release the response of an exchange that is not delivered once it is received.
+     */
+    private static void discardOnCompletion(CompletableFuture<Exchanged> sent) {
+        var _ = sent.whenComplete((exchanged, failure) -> {
+            if (exchanged != null) {
+                exchanged.discard();
+            }
+        });
+    }
+
+    private static void execute(Executor executor, Runnable task, Consumer<Throwable> rejected) {
+        try {
+            executor.execute(task);
+        } catch (RejectedExecutionException e) {
+            rejected.accept(new ProcessingException(e));
+        }
+    }
+
+    /**
+     * Complete an asynchronous invocation: its callback, then its future.
+     */
+    private static <T> void complete(CompletableFuture<T> result, @Nullable T value, @Nullable Throwable failure,
+                                     @Nullable InvocationCallback<T> callback) {
+        Throwable cause = JaxRsClientExchange.unwrap(failure);
+        if (result instanceof InvocationFuture<T> invocation && !invocation.deliver()) {
+            // cancelled: neither the callback nor the future receives the result
+            discard(value, cause);
+            return;
+        }
+        try {
+            if (callback != null) {
+                if (cause == null) {
+                    callback.completed(value);
                 } else {
-                    requestBodyType = (Argument<Object>) Argument.of(entityValue.getClass(), JaxRsArgumentUtil.createAnnotationMetadata(entity.getAnnotations()));
+                    callback.failed(cause);
                 }
             }
-            List<ClientRequestFilter> requestFilters = configuration.getRequestFilters();
-            JaxRsClientRequestContext requestContext = new JaxRsClientRequestContext(client, configuration, request, requestBodyType);
-            if (!requestFilters.isEmpty()) {
-                for (ClientRequestFilter requestFilter : requestFilters) {
-                    requestFilter.filter(requestContext);
-                    Response response = requestContext.getResponse();
-                    if (response != null) {
-                        response = filterResponse(response, requestContext);
-                        if (type.getType().equals(Response.class)) {
-                            future.complete((T) response);
-                        } else {
-                            if (response.getStatusInfo().getFamily() == Response.Status.Family.SUCCESSFUL) {
-                                future.complete(response.readEntity(type.getType()));
-                            } else {
-                                future.completeExceptionally(new WebApplicationException(response));
-                            }
-                        }
-                        return future;
-                    }
-                }
+        } finally {
+            boolean delivered = cause == null ? result.complete(value) : result.completeExceptionally(cause);
+            if (!delivered) {
+                // cancelled meanwhile
+                discard(value, cause);
             }
-            client.getHttpClient().exchange(request)
-                .subscribe(new Subscriber<>() {
-                    @Override
-                    public void onSubscribe(Subscription subscription) {
-                        subscription.request(1L);
-                    }
-
-                    @Override
-                    public void onNext(HttpResponse<ByteBuffer> response) {
-                        try {
-                            JaxRsMutableResponse jaxRsMutableResponse = filterResponse(response.toMutableResponse(), requestContext);
-                            complete(jaxRsMutableResponse);
-                        } catch (Exception e) {
-                            future.completeExceptionally(new ProcessingException(e));
-                        }
-                    }
-
-                    @Override
-                    public void onError(Throwable throwable) {
-                        if (throwable instanceof HttpClientResponseException httpClientResponseException) {
-                            HttpResponse<?> response = httpClientResponseException.getResponse();
-                            if (isResponseReturn()) {
-                                try {
-                                    MutableHttpResponse<?> mutableResponse = response.toMutableResponse();
-                                    JaxRsMutableResponse jaxRsMutableResponse = filterResponse(mutableResponse, requestContext);
-                                    complete(jaxRsMutableResponse);
-                                } catch (Exception e) {
-                                    future.completeExceptionally(new ProcessingException(e));
-                                }
-                            } else {
-                                future.completeExceptionally(new WebApplicationException(new JaxRsResponse(response)));
-                            }
-                        } else {
-                            future.completeExceptionally(new ProcessingException(throwable));
-                        }
-                    }
-
-                    @Override
-                    public void onComplete() {
-                        if (!future.isDone()) {
-                            future.completeExceptionally(new ProcessingException("Expected a response"));
-                        }
-                    }
-
-                    private void complete(JaxRsMutableResponse jaxRsMutableResponse) {
-                        if (isResponseReturn()) {
-                            future.complete((T) jaxRsMutableResponse);
-                        } else {
-                            future.complete(jaxRsMutableResponse.readEntity(type));
-                        }
-                    }
-
-                    private boolean isResponseReturn() {
-                        return type.getType().equals(Response.class);
-                    }
-                });
-        } catch (JaxRsIOException e) {
-            future.completeExceptionally(new ProcessingException(e.getCause()));
-        } catch (Exception e) {
-            future.completeExceptionally(new ProcessingException(e));
         }
-        return future;
     }
 
-    private Response filterResponse(Response response, JaxRsClientRequestContext requestContext) {
-        if (response instanceof JaxRsMutableResponse jaxRsMutableResponse) {
-            jaxRsMutableResponse = jaxRsMutableResponse.withEntityReader(configuration.createHttpMessageEntityReader());
-            filterResponse(jaxRsMutableResponse, requestContext);
-            return jaxRsMutableResponse;
+    /**
+     * Release the result of an invocation that is not delivered, because it was cancelled: the
+     * response it holds, as the result or as the response of its failure, is closed.
+     *
+     * @param value   The result, {@code null} if none
+     * @param failure The failure, {@code null} if none
+     */
+    private static void discard(@Nullable Object value, @Nullable Throwable failure) {
+        Response response = null;
+        if (value instanceof Response r) {
+            response = r;
+        } else if (failure instanceof ResponseProcessingException e) {
+            response = e.getResponse();
+        } else if (failure instanceof WebApplicationException e) {
+            response = e.getResponse();
         }
-        if (response instanceof JaxRsResponse jaxRsResponse) {
-            jaxRsResponse = jaxRsResponse.withEntityReader(configuration.createHttpMessageEntityReader());
-            MutableHttpResponse<?> mutableResponse = jaxRsResponse.getResponse().toMutableResponse();
-            JaxRsMutableResponse jaxRsMutableResponse = new JaxRsMutableResponse(mutableResponse, configuration.createHttpMessageEntityReader());
-            filterResponse(jaxRsMutableResponse, requestContext);
-            return jaxRsMutableResponse;
-        }
-        return response;
-    }
-
-    private JaxRsMutableResponse filterResponse(@NonNull MutableHttpResponse<?> mutableHttpResponse, @Nullable JaxRsClientRequestContext requestContext) {
-        JaxRsMutableResponse response = new JaxRsMutableResponse(mutableHttpResponse, configuration.createHttpMessageEntityReader());
-        filterResponse(response, requestContext);
-        return response;
-    }
-
-    private void filterResponse(@NonNull JaxRsMutableResponse jaxRsMutableResponse, @Nullable JaxRsClientRequestContext requestContext) {
         try {
-            List<ClientResponseFilter> filters = configuration.getResponseFilters();
-            if (!filters.isEmpty()) {
-                JaxRsClientResponseContext responseContext = new JaxRsClientResponseContext(jaxRsMutableResponse);
-                for (ClientResponseFilter filter : filters) {
-                    filter.filter(requestContext, responseContext);
-                }
+            if (response != null) {
+                response.close();
+            } else if (value instanceof Closeable closeable) {
+                closeable.close();
             }
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
+        } catch (IOException | RuntimeException e) {
+            // nobody receives the result
         }
-    }
-
-    private MutableHttpRequest<Object> createRequest(@Nullable String method, @Nullable Entity<?> entity) {
-        if (method == null) {
-            method = this.method;
-        }
-        HttpMethod httpMethod = HttpMethod.valueOf(method);
-        MutableHttpRequest<Object> mutableHttpRequest = httpMethod ==
-            HttpMethod.CUSTOM ? HttpRequest.create(HttpMethod.CUSTOM, uri.toString(), method) : HttpRequest.create(httpMethod, uri.toString());
-        if (entity != null) {
-            mutableHttpRequest = mutableHttpRequest.contentType(MediaType.of(entity.getMediaType().toString()));
-            mutableHttpRequest = mutableHttpRequest.body(entity.getEntity());
-            Locale language = entity.getLanguage();
-            if (language != null) {
-                mutableHttpRequest.getHeaders().set(HttpHeaders.CONTENT_LANGUAGE, language.toLanguageTag());
-            }
-        }
-        if (mutableHttpHeaders != null) {
-            mutableHttpHeaders.forEachValue(mutableHttpRequest::header);
-        }
-        Argument<Object> bodyArgument;
-        Object body;
-        if (entity != null) {
-            bodyArgument = (Argument<Object>) JaxRsArgumentUtil.from(entity);
-            body = entity.getEntity();
-        } else {
-            body = mutableHttpRequest.getBody().orElse(null);
-            if (body != null) {
-                bodyArgument = (Argument<Object>) Argument.of(body.getClass());
-            } else {
-                bodyArgument = null;
-            }
-        }
-        configuration.writeBody(mutableHttpRequest, bodyArgument, body);
-        return mutableHttpRequest;
     }
 
     @Override
@@ -361,7 +343,7 @@ final class JaxRsInvocation implements Invocation, CompletionStageRxInvoker, Asy
 
     @Override
     public <T> Future<T> get(InvocationCallback<T> callback) {
-        return async(HttpMethod.GET, JaxRsArgumentUtil.from(callback)).whenComplete(withCallback(callback));
+        return asyncCallback(HttpMethod.GET, JaxRsArgumentUtil.from(callback), callback);
     }
 
     @Override
@@ -381,7 +363,7 @@ final class JaxRsInvocation implements Invocation, CompletionStageRxInvoker, Asy
 
     @Override
     public <T> Future<T> put(Entity<?> entity, InvocationCallback<T> callback) {
-        return async(HttpMethod.PUT, JaxRsArgumentUtil.from(callback), entity).whenComplete(withCallback(callback));
+        return asyncCallback(HttpMethod.PUT, JaxRsArgumentUtil.from(callback), entity, callback);
     }
 
     @Override
@@ -401,17 +383,23 @@ final class JaxRsInvocation implements Invocation, CompletionStageRxInvoker, Asy
 
     @Override
     public <T> Future<T> post(Entity<?> entity, InvocationCallback<T> callback) {
-        return async(HttpMethod.POST, JaxRsArgumentUtil.from(callback), entity).whenComplete(withCallback(callback));
+        return asyncCallback(HttpMethod.POST, JaxRsArgumentUtil.from(callback), entity, callback);
     }
 
-    private <T> BiConsumer<T, Throwable> withCallback(InvocationCallback<T> callback) {
-        return (response, throwable) -> {
-            if (throwable != null) {
-                callback.failed(throwable);
-            } else {
-                callback.completed(response);
-            }
-        };
+    private <T> Future<T> asyncCallback(HttpMethod method, Argument<T> type, InvocationCallback<T> callback) {
+        return async(method.name(), type, null, callback);
+    }
+
+    private <T> Future<T> asyncCallback(HttpMethod method, Argument<T> type, @Nullable Entity<?> entity, InvocationCallback<T> callback) {
+        return async(method.name(), type, entity, callback);
+    }
+
+    private <T> Future<T> asyncCallback(String method, Argument<T> type, InvocationCallback<T> callback) {
+        return async(method, type, null, callback);
+    }
+
+    private <T> Future<T> asyncCallback(String method, Argument<T> type, @Nullable Entity<?> entity, InvocationCallback<T> callback) {
+        return async(method, type, entity, callback);
     }
 
     @Override
@@ -431,7 +419,7 @@ final class JaxRsInvocation implements Invocation, CompletionStageRxInvoker, Asy
 
     @Override
     public <T> Future<T> delete(InvocationCallback<T> callback) {
-        return async(HttpMethod.DELETE, JaxRsArgumentUtil.from(callback)).whenComplete(withCallback(callback));
+        return asyncCallback(HttpMethod.DELETE, JaxRsArgumentUtil.from(callback), callback);
     }
 
     @Override
@@ -441,7 +429,7 @@ final class JaxRsInvocation implements Invocation, CompletionStageRxInvoker, Asy
 
     @Override
     public Future<Response> head(InvocationCallback<Response> callback) {
-        return async(HttpMethod.HEAD, JaxRsArgumentUtil.from(callback)).whenComplete(withCallback(callback));
+        return asyncCallback(HttpMethod.HEAD, JaxRsArgumentUtil.from(callback), callback);
     }
 
     @Override
@@ -461,7 +449,7 @@ final class JaxRsInvocation implements Invocation, CompletionStageRxInvoker, Asy
 
     @Override
     public <T> Future<T> options(InvocationCallback<T> callback) {
-        return async(HttpMethod.OPTIONS, JaxRsArgumentUtil.from(callback)).whenComplete(withCallback(callback));
+        return asyncCallback(HttpMethod.OPTIONS, JaxRsArgumentUtil.from(callback), callback);
     }
 
     @Override
@@ -481,46 +469,74 @@ final class JaxRsInvocation implements Invocation, CompletionStageRxInvoker, Asy
 
     @Override
     public <T> Future<T> trace(InvocationCallback<T> callback) {
-        return async(HttpMethod.TRACE, JaxRsArgumentUtil.from(callback)).whenComplete(withCallback(callback));
+        return asyncCallback(HttpMethod.TRACE, JaxRsArgumentUtil.from(callback), callback);
     }
 
     @Override
     public CompletableFuture<Response> method(String name) {
-        return async(name, Argument.of(Response.class));
+        return async(name, Argument.of(Response.class), null, null);
     }
 
     @Override
     public <T> CompletableFuture<T> method(String name, Class<T> responseType) {
-        return async(name, Argument.of(responseType));
+        return async(name, Argument.of(responseType), null, null);
     }
 
     @Override
     public <T> CompletableFuture<T> method(String name, GenericType<T> responseType) {
-        return async(name, JaxRsArgumentUtil.from(responseType));
+        return async(name, JaxRsArgumentUtil.from(responseType), null, null);
     }
 
     @Override
     public <T> Future<T> method(String name, InvocationCallback<T> callback) {
-        return async(name, JaxRsArgumentUtil.from(callback)).whenComplete(withCallback(callback));
+        return asyncCallback(name, JaxRsArgumentUtil.from(callback), callback);
     }
 
     @Override
     public CompletableFuture<Response> method(String name, Entity<?> entity) {
-        return async(name, Argument.of(Response.class), entity);
+        return async(name, Argument.of(Response.class), entity, null);
     }
 
     @Override
     public <T> CompletableFuture<T> method(String name, Entity<?> entity, Class<T> responseType) {
-        return async(name, Argument.of(responseType), entity);
+        return async(name, Argument.of(responseType), entity, null);
     }
 
     @Override
     public <T> CompletableFuture<T> method(String name, Entity<?> entity, GenericType<T> responseType) {
-        return async(name, JaxRsArgumentUtil.from(responseType), entity);
+        return async(name, JaxRsArgumentUtil.from(responseType), entity, null);
     }
 
     @Override
     public <T> Future<T> method(String name, Entity<?> entity, InvocationCallback<T> callback) {
-        return async(name, JaxRsArgumentUtil.from(callback), entity).whenComplete(withCallback(callback));
+        return asyncCallback(name, JaxRsArgumentUtil.from(callback), entity, callback);
+    }
+
+    /**
+     * The future of an asynchronous invocation: its cancellation and the delivery of its result
+     * compete for one state, so that a cancelled invocation calls no callback, and an invocation
+     * whose callback is called can no longer be cancelled.
+     *
+     * @param <T> The type of the result
+     */
+    private static final class InvocationFuture<T> extends CompletableFuture<T> {
+
+        private static final int PENDING = 0;
+        private static final int DELIVERING = 1;
+        private static final int CANCELLED = 2;
+
+        private final AtomicInteger state = new AtomicInteger(PENDING);
+
+        /**
+         * @return Whether the result is delivered, false when the invocation was cancelled
+         */
+        boolean deliver() {
+            return state.compareAndSet(PENDING, DELIVERING);
+        }
+
+        @Override
+        public boolean cancel(boolean mayInterruptIfRunning) {
+            return state.compareAndSet(PENDING, CANCELLED) && super.cancel(mayInterruptIfRunning);
+        }
     }
 }

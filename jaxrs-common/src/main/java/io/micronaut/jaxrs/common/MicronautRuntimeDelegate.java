@@ -16,8 +16,12 @@
 package io.micronaut.jaxrs.common;
 
 import io.micronaut.core.annotation.Internal;
+import io.micronaut.jaxrs.common.bootstrap.JaxRsSeBootstrap;
+import io.micronaut.jaxrs.common.bootstrap.JaxRsSeConfiguration;
+import io.micronaut.jaxrs.common.multipart.JaxRsEntityPartBuilder;
 import org.jspecify.annotations.NonNull;
 import jakarta.ws.rs.SeBootstrap;
+import org.jspecify.annotations.Nullable;
 import jakarta.ws.rs.core.Application;
 import jakarta.ws.rs.core.CacheControl;
 import jakarta.ws.rs.core.Cookie;
@@ -31,8 +35,10 @@ import jakarta.ws.rs.core.UriBuilder;
 import jakarta.ws.rs.core.Variant;
 import jakarta.ws.rs.ext.RuntimeDelegate;
 
+import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
+import io.micronaut.core.io.service.SoftServiceLoader;
 import java.util.concurrent.CompletionStage;
 
 /**
@@ -72,14 +78,22 @@ public final class MicronautRuntimeDelegate extends RuntimeDelegate {
     }
 
     @Override
-    public <T> T createEndpoint(Application application, Class<T> endpointType) throws IllegalArgumentException, UnsupportedOperationException {
+    public <T> T createEndpoint(@Nullable Application application, Class<T> endpointType) throws IllegalArgumentException, UnsupportedOperationException {
+        if (application == null) {
+            throw new IllegalArgumentException("The application is null");
+        }
         throw new UnsupportedOperationException("Method createEndpoint(..) not supported by implementation");
     }
 
     @Override
     public <T> HeaderDelegate<T> createHeaderDelegate(Class<T> type) throws IllegalArgumentException {
         JaxRsUtils.requireNonNull("type", type);
-        return (HeaderDelegate<T>) HEADER_DELEGATES.getOrDefault(type, ObjectToStringDelegate.INSTANCE);
+        HeaderDelegate<?> delegate = HEADER_DELEGATES.get(type);
+        if (delegate == null) {
+            // a date, or one of its subclasses, as an HTTP date
+            delegate = Date.class.isAssignableFrom(type) ? DateHeaderDelegate.INSTANCE : ObjectToStringDelegate.INSTANCE;
+        }
+        return (HeaderDelegate<T>) delegate;
     }
 
     @Override
@@ -89,22 +103,30 @@ public final class MicronautRuntimeDelegate extends RuntimeDelegate {
 
     @Override
     public SeBootstrap.Configuration.Builder createConfigurationBuilder() {
-        return SeBootstrap.Configuration.builder();
+        return new JaxRsSeConfiguration.Builder();
     }
 
     @Override
     public CompletionStage<SeBootstrap.Instance> bootstrap(Application application, SeBootstrap.Configuration configuration) {
-        return SeBootstrap.start(application, configuration);
+        return seBootstrap().bootstrap(application, configuration);
     }
 
     @Override
     public CompletionStage<SeBootstrap.Instance> bootstrap(Class<? extends Application> clazz, SeBootstrap.Configuration configuration) {
-        return SeBootstrap.start(clazz, configuration);
+        return seBootstrap().bootstrap(clazz, configuration);
+    }
+
+    /**
+     * The bootstrap of the server module.
+     */
+    private static JaxRsSeBootstrap seBootstrap() {
+        return SoftServiceLoader.load(JaxRsSeBootstrap.class, MicronautRuntimeDelegate.class.getClassLoader()).firstAvailable()
+            .orElseThrow(() -> new UnsupportedOperationException("The Java SE bootstrap needs the micronaut-jaxrs-server module"));
     }
 
     @Override
     public EntityPart.Builder createEntityPartBuilder(@NonNull String partName) throws IllegalArgumentException {
-        return EntityPart.withName(partName);
+        return new JaxRsEntityPartBuilder(partName);
     }
 }
 

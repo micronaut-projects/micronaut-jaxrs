@@ -29,13 +29,13 @@ import io.micronaut.http.server.exceptions.NotFoundException;
 import io.micronaut.http.server.exceptions.UnsupportedMediaException;
 import io.micronaut.http.server.exceptions.response.ErrorContext;
 import io.micronaut.http.server.exceptions.response.ErrorResponseProcessor;
-import io.micronaut.jaxrs.common.JaxRsMutableResponse;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import jakarta.ws.rs.WebApplicationException;
-import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Providers;
+
+import java.util.Objects;
 
 /**
  * Handles JAX-RS exceptions that occur during the execution of an HTTP request.
@@ -50,36 +50,53 @@ import jakarta.ws.rs.ext.Providers;
 final class JaxRsHttpStatusExceptionHandler implements ExceptionHandler<HttpStatusException, HttpResponse<?>> {
     private final ErrorResponseProcessor<?> responseProcessor;
     private final Providers providers;
+    private final ApplicationProvider applicationProvider;
 
     /**
      * Constructor.
      *
      * @param responseProcessor Error Response Processor
-     * @param providers         The providers
+     * @param providers           The providers
+     * @param applicationProvider The application
      */
     @Inject
-    JaxRsHttpStatusExceptionHandler(ErrorResponseProcessor<?> responseProcessor, Providers providers) {
+    JaxRsHttpStatusExceptionHandler(ErrorResponseProcessor<?> responseProcessor, Providers providers, ApplicationProvider applicationProvider) {
         this.responseProcessor = responseProcessor;
         this.providers = providers;
+        this.applicationProvider = applicationProvider;
     }
 
     @Override
     public HttpResponse<?> handle(HttpRequest request, HttpStatusException exception) {
         WebApplicationException webApplicationException = remap(exception);
-        if (webApplicationException != null) {
-            ExceptionMapper exceptionMapper = providers.getExceptionMapper(webApplicationException.getClass());
-            Response response;
+        if (webApplicationException != null && isInApplication(applicationProvider, request)) {
+            ExceptionMapper exceptionMapper = JaxRsProviders.registeredExceptionMapper(providers, webApplicationException.getClass());
             if (exceptionMapper != null) {
-                response = exceptionMapper.toResponse(webApplicationException);
-            } else {
-                response = webApplicationException.getResponse();
+                return JaxRsGlobalExceptionHandler.map(request, exceptionMapper, webApplicationException);
             }
-            return ((JaxRsMutableResponse) response).getResponse();
+            return JaxRsRouteSupport.toHttpResponse(webApplicationException.getResponse());
         }
         return responseProcessor.processResponse(ErrorContext.builder(request)
-            .errorMessage(exception.getMessage())
+            .errorMessage(Objects.requireNonNullElse(exception.getMessage(), "Unknown error"))
             .cause(exception)
-            .build(), HttpResponse.badRequest());
+            .build(), HttpResponse.status(exception.getStatus()));
+    }
+
+    /**
+     * Whether a request is one of the application, under its path: a request outside of it, e.g.
+     * of another application name, does not reach the application, nor its exception mappers.
+     *
+     * @param applicationProvider The application
+     * @param request             The request
+     * @return Whether the request is under the path of the application
+     */
+    static boolean isInApplication(ApplicationProvider applicationProvider, HttpRequest<?> request) {
+        String applicationPath = applicationProvider.of(request).getPath();
+        if (applicationPath.isEmpty() || "/".equals(applicationPath)) {
+            return true;
+        }
+        String path = request.getPath();
+        return path.equals(applicationPath) || path.startsWith(applicationPath + "/");
     }
 
     @Nullable

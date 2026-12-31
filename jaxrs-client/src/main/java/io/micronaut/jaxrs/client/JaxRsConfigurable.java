@@ -17,6 +17,7 @@ package io.micronaut.jaxrs.client;
 
 import io.micronaut.core.annotation.Internal;
 import jakarta.ws.rs.core.Configurable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Map;
 
@@ -28,7 +29,7 @@ import java.util.Map;
  * @since 4.6
  */
 @Internal
-sealed interface JaxRsConfigurable<C extends Configurable<C>> extends Configurable<C> permits JaxRsClient, JaxRsClientBuilder, JaxRsWebTarget {
+public sealed interface JaxRsConfigurable<C extends Configurable<C>> extends Configurable<C> permits JaxRsClient, JaxRsClientBuilder, JaxRsWebTarget {
 
     C self();
 
@@ -36,7 +37,7 @@ sealed interface JaxRsConfigurable<C extends Configurable<C>> extends Configurab
     JaxRsConfiguration getConfiguration();
 
     @Override
-    default C property(String name, Object value) {
+    default C property(String name, @Nullable Object value) {
         getConfiguration().addProperty(name, value);
         return self();
     }

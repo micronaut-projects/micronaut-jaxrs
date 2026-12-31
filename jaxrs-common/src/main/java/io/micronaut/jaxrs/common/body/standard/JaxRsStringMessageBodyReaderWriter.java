@@ -18,20 +18,18 @@ package io.micronaut.jaxrs.common.body.standard;
 import io.micronaut.context.annotation.Prototype;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.annotation.Order;
-import io.micronaut.core.io.IOUtils;
 import io.micronaut.core.order.Ordered;
-import io.micronaut.jaxrs.common.JaxRsIOException;
+import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.core.NoContentException;
 import jakarta.ws.rs.ext.MessageBodyReader;
 import jakarta.ws.rs.ext.MessageBodyWriter;
+import org.jspecify.annotations.Nullable;
 
-import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Type;
@@ -59,23 +57,28 @@ public final class JaxRsStringMessageBodyReaderWriter implements MessageBodyRead
     }
 
     @Override
-    public String readFrom(Class<String> type, Type genericType, Annotation[] annotations, MediaType mediaType, MultivaluedMap<String, String> httpHeaders, InputStream entityStream) throws WebApplicationException {
+    public String readFrom(Class<String> type, Type genericType, Annotation[] annotations, MediaType mediaType, MultivaluedMap<String, String> httpHeaders, InputStream entityStream) throws IOException, WebApplicationException {
         return readToString(entityStream, mediaType, false);
     }
 
-    static String readToString(InputStream entityStream, MediaType mediaType, boolean requiredNonEmpty) {
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(entityStream, getCharset(mediaType)))) {
-            String text = IOUtils.readText(reader);
-            if (requiredNonEmpty && text.isEmpty()) {
-                throw new NoContentException("No content");
-            }
-            return text;
-        } catch (IOException e) {
-            throw new JaxRsIOException(e);
+    static String readToString(InputStream entityStream, MediaType mediaType, boolean requiredNonEmpty) throws IOException {
+        Charset charset;
+        try {
+            charset = getCharset(mediaType);
+        } catch (IllegalArgumentException e) {
+            // an unknown or illegal charset of the request is the client's failure
+            throw new BadRequestException("The charset of the entity is not supported", e);
         }
+        // the entity stream is read, not closed: the runtime owns it (JAX-RS 4.2.1)
+        String text = new String(entityStream.readAllBytes(), charset);
+        if (requiredNonEmpty && text.isEmpty()) {
+            // propagated as is, which the runtime maps to a bad request (JAX-RS 4.2.4)
+            throw new NoContentException("No content");
+        }
+        return text;
     }
 
-    private static Charset getCharset(MediaType mediaType) {
+    static Charset getCharset(@Nullable MediaType mediaType) {
         if (mediaType == null) {
             return StandardCharsets.UTF_8;
         }
